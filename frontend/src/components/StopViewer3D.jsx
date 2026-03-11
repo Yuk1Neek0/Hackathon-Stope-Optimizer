@@ -1,5 +1,7 @@
-import React, { useMemo, useState, useEffect } from 'react'
+import React, { useMemo, useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import Plot from 'react-plotly.js'
+import StopDetailModal from './StopDetailModal.jsx'
 
 /**
  * Build a single batched mesh3d trace from all stopes.
@@ -56,6 +58,15 @@ export default function StopViewer3D({ stopes }) {
   const [blockLoading, setBlockLoading] = useState(false)
   const [minGrade, setMinGrade]         = useState(2.0)
   const [view,    setView]              = useState('3D')
+  const [selected, setSelected]        = useState(null)
+
+  // Ref always holds the latest stopes so hover/click closures never go stale
+  const stopesRef = useRef(stopes)
+  stopesRef.current = stopes
+
+  // Track hovered stope + drag distance so we can detect a real click
+  const hoveredRef  = useRef(null)
+  const dragRef     = useRef(null)
 
   const showBlocks = displayMode === 'Ore Body' || displayMode === 'Both'
   const showStopes = displayMode === 'Stopes'   || displayMode === 'Both'
@@ -177,7 +188,17 @@ export default function StopViewer3D({ stopes }) {
   }
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+    <div
+      style={{ position: 'relative', width: '100%', height: '100%' }}
+      onPointerDown={e => { dragRef.current = { x: e.clientX, y: e.clientY } }}
+      onPointerUp={e => {
+        if (!dragRef.current) return
+        const dx = e.clientX - dragRef.current.x
+        const dy = e.clientY - dragRef.current.y
+        dragRef.current = null
+        if (Math.hypot(dx, dy) < 6 && hoveredRef.current) setSelected(hoveredRef.current)
+      }}
+    >
       {/* View preset buttons */}
       <div style={{
         position: 'absolute', top: 8, right: 8, zIndex: 10,
@@ -260,7 +281,23 @@ export default function StopViewer3D({ stopes }) {
         config={{ displayModeBar: true, responsive: true, displaylogo: false }}
         style={{ width: '100%', height: '100%' }}
         useResizeHandler
+        onHover={event => {
+          const pt = event?.points?.[0]
+          if (!pt || pt.data?.type !== 'mesh3d') { hoveredRef.current = null; return }
+          const stopeIdx = Math.floor(pt.pointNumber / 8)
+          hoveredRef.current = stopesRef.current?.[stopeIdx] ?? null
+        }}
+        onUnhover={() => { hoveredRef.current = null }}
       />
+
+      {selected && createPortal(
+        <StopDetailModal
+          stope={selected}
+          allStopes={stopes}
+          onClose={() => setSelected(null)}
+        />,
+        document.body
+      )}
     </div>
   )
 }

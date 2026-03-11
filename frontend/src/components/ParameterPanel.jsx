@@ -1,4 +1,135 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
+
+const NSV_SLIDER_MAX = 20  // $M — dragging max thumb to 20 means "no cap"
+
+function DualRangeSlider({ valueMin, valueMax, onChangeMin, onChangeMax }) {
+  const trackRef = useRef(null)
+  // valueMax = 0 means "no cap" — display as NSV_SLIDER_MAX
+  const dispMax = valueMax === 0 ? NSV_SLIDER_MAX : Math.min(valueMax, NSV_SLIDER_MAX)
+  const pctMin  = (valueMin / NSV_SLIDER_MAX) * 100
+  const pctMax  = (dispMax  / NSV_SLIDER_MAX) * 100
+  const noLimit = valueMax === 0
+
+  const snap = v => Math.round(v * 10) / 10  // 0.1 step
+
+  const clientToValue = clientX => {
+    const rect = trackRef.current.getBoundingClientRect()
+    const pct  = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+    return snap(pct * NSV_SLIDER_MAX)
+  }
+
+  const startDrag = which => e => {
+    e.preventDefault()
+    const move = ev => {
+      const cx = ev.touches ? ev.touches[0].clientX : ev.clientX
+      const v  = clientToValue(cx)
+      if (which === 'min') {
+        onChangeMin(Math.max(0, Math.min(v, dispMax - 0.1)))
+      } else {
+        const clamped = Math.max(v, valueMin + 0.1)
+        // At the far right → "no cap"
+        onChangeMax(clamped >= NSV_SLIDER_MAX - 0.05 ? 0 : clamped)
+      }
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup',  up)
+      window.removeEventListener('touchmove', move)
+      window.removeEventListener('touchend',  up)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup',  up)
+    window.addEventListener('touchmove', move)
+    window.addEventListener('touchend',  up)
+  }
+
+  const color = '#4ade80'
+  const TICKS = [0, 5, 10, 15, 20]
+
+  return (
+    <div style={{ padding: '4px 2px' }}>
+      {/* Track area */}
+      <div ref={trackRef} style={{ position: 'relative', height: 30, userSelect: 'none', cursor: 'default' }}>
+        {/* Base track */}
+        <div style={{
+          position: 'absolute', top: '50%', left: 0, right: 0,
+          transform: 'translateY(-50%)', height: 4,
+          background: '#1f2937', borderRadius: 2,
+        }} />
+        {/* Active fill */}
+        <div style={{
+          position: 'absolute', top: '50%',
+          left: `${pctMin}%`, width: `${pctMax - pctMin}%`,
+          transform: 'translateY(-50%)', height: 4,
+          background: color, borderRadius: 2,
+          opacity: noLimit ? 0.45 : 1,
+          transition: 'opacity 0.15s',
+        }} />
+        {/* Tick marks */}
+        {TICKS.map(t => (
+          <div key={t} style={{
+            position: 'absolute', top: 'calc(50% + 6px)',
+            left: `${(t / NSV_SLIDER_MAX) * 100}%`,
+            transform: 'translateX(-50%)',
+            width: 1, height: 4, background: '#2d3748',
+          }} />
+        ))}
+        {/* Min thumb */}
+        <div onMouseDown={startDrag('min')} onTouchStart={startDrag('min')}
+          style={{
+            position: 'absolute', top: '50%', left: `${pctMin}%`,
+            transform: 'translate(-50%, -50%)',
+            width: 16, height: 16, borderRadius: '50%',
+            background: color, border: '2px solid #0a0e1a',
+            cursor: 'grab', zIndex: 3,
+            boxShadow: `0 0 0 3px ${color}33`,
+          }}
+        />
+        {/* Max thumb */}
+        <div onMouseDown={startDrag('max')} onTouchStart={startDrag('max')}
+          style={{
+            position: 'absolute', top: '50%', left: `${pctMax}%`,
+            transform: 'translate(-50%, -50%)',
+            width: 16, height: 16, borderRadius: '50%',
+            background: noLimit ? '#374151' : color, border: '2px solid #0a0e1a',
+            cursor: 'grab', zIndex: 3,
+            boxShadow: noLimit ? 'none' : `0 0 0 3px ${color}33`,
+          }}
+        />
+      </div>
+
+      {/* Tick labels */}
+      <div style={{ position: 'relative', height: 14, marginTop: 2 }}>
+        {TICKS.map(t => (
+          <span key={t} style={{
+            position: 'absolute', left: `${(t / NSV_SLIDER_MAX) * 100}%`,
+            transform: 'translateX(-50%)',
+            fontSize: '0.55rem', color: '#374151', fontFamily: 'var(--mono)',
+          }}>
+            {t === 20 ? '20M+' : `$${t}M`}
+          </span>
+        ))}
+      </div>
+
+      {/* Current value readout */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 }}>
+          <span style={{ fontSize: '0.58rem', color: '#4b5563' }}>MIN</span>
+          <span style={{ fontSize: '0.82rem', color, fontFamily: 'var(--mono)', fontWeight: 700 }}>
+            ${valueMin.toFixed(1)}M
+          </span>
+        </div>
+        <div style={{ fontSize: '0.62rem', color: '#374151' }}>— NSV range —</div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1 }}>
+          <span style={{ fontSize: '0.58rem', color: '#4b5563' }}>MAX</span>
+          <span style={{ fontSize: '0.82rem', fontFamily: 'var(--mono)', fontWeight: 700, color: noLimit ? '#4b5563' : color }}>
+            {noLimit ? '∞' : `$${dispMax.toFixed(1)}M`}
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 const DEFAULT_CUTOFF = 10.0
 
@@ -22,6 +153,8 @@ const DEFAULT_ECON = {
   ga_cost_per_t:               5.0,
   sustaining_capex_per_t:      5.0,
   use_nsv_filter:            false,
+  nsv_min_musd:              0.0,   // $M — 0 means any profitable stope
+  nsv_max_musd:              0.0,   // $M — 0 means no upper limit
 }
 
 function NumField({ label, unit, value, onChange, min, max, step, hint }) {
@@ -63,7 +196,7 @@ function SectionLabel({ children }) {
 
 export default function ParameterPanel({ onRun, loading, summary, loadTime, goldPrice = 3200 }) {
   const [cutoff, setCutoff] = useState(DEFAULT_CUTOFF)
-  const [pillar, setPillar] = useState(1)
+  const [pillar, setPillar] = useState(0)
   const [zStart, setZStart] = useState('auto')
   const [econ,   setEcon]   = useState({ ...DEFAULT_ECON, gold_price_usd: goldPrice })
 
@@ -134,6 +267,8 @@ export default function ParameterPanel({ onRun, loading, summary, loadTime, gold
         ga_cost_per_t:           econOverride.ga_cost_per_t,
         sustaining_capex_per_t:  econOverride.sustaining_capex_per_t,
         use_nsv_filter:          econOverride.use_nsv_filter,
+        nsv_min_usd:             econOverride.nsv_min_musd * 1e6,
+        nsv_max_usd:             econOverride.nsv_max_musd * 1e6,
       }
     )
   }
@@ -236,10 +371,22 @@ export default function ParameterPanel({ onRun, loading, summary, loadTime, gold
               <div style={{
                 background: '#031a0e', border: '1px solid #14532d',
                 borderRadius: '0 0 8px 8px', borderTop: 'none',
-                padding: '8px 12px', marginTop: -3,
+                padding: '10px 12px', marginTop: -3,
+                display: 'flex', flexDirection: 'column', gap: 8,
               }}>
                 <div style={{ fontSize: '0.65rem', color: '#166534' }}>
-                  Include stopes where NSV &gt; 0 — fully profit-based, no manual grade cutoff
+                  Profit-based — no manual grade cutoff. Adjust the NSV range below to target specific stope tiers.
+                </div>
+
+                {/* NSV Range dual slider */}
+                <DualRangeSlider
+                  valueMin={econ.nsv_min_musd}
+                  valueMax={econ.nsv_max_musd}
+                  onChangeMin={v => setField('nsv_min_musd', v)}
+                  onChangeMax={v => setField('nsv_max_musd', v)}
+                />
+                <div style={{ fontSize: '0.6rem', color: '#374151', marginTop: -4 }}>
+                  Drag left handle = min · right handle = max · pull right to ∞ for no cap
                 </div>
               </div>
             )}
@@ -440,31 +587,40 @@ export default function ParameterPanel({ onRun, loading, summary, loadTime, gold
               <div className="metric-value">{summary.mining_levels}</div>
             </div>
             <div className="metric">
-              <div className="metric-label">Avg Grade</div>
-              <div className="metric-value gold">{summary.avg_grade_gt.toFixed(2)} g/t</div>
+              <div className="metric-label">Head Grade</div>
+              <div className="metric-value gold">{summary.avg_grade_gt.toFixed(2)} g/t Au</div>
             </div>
             <div className="metric">
-              <div className="metric-label">Gold (oz)</div>
-              <div className="metric-value green">
-                {summary.total_gold_oz > 1e6
-                  ? (summary.total_gold_oz / 1e6).toFixed(2) + ' Moz'
-                  : summary.total_gold_oz.toLocaleString(undefined, { maximumFractionDigits: 0 }) + ' oz'
-                }
+              <div className="metric-label">Dilution</div>
+              <div className="metric-value" style={{ color: '#f59e0b' }}>
+                {(summary.overall_dilution_pct ?? 0).toFixed(1)}%
               </div>
             </div>
             <div className="metric">
-              <div className="metric-label">Ore Tonnes</div>
+              <div className="metric-label">Contained Au</div>
+              <div className="metric-value gold">
+                {(summary.total_gold_oz / 1000).toFixed(1)} koz
+              </div>
+            </div>
+            <div className="metric">
+              <div className="metric-label">Recovered Au</div>
+              <div className="metric-value green">
+                {((summary.total_recovered_oz ?? 0) / 1000).toFixed(1)} koz
+              </div>
+            </div>
+            <div className="metric">
+              <div className="metric-label">Ore Mined</div>
               <div className="metric-value">{(summary.total_ore_tonnes / 1e6).toFixed(2)} Mt</div>
             </div>
             <div className="metric">
-              <div className="metric-label">Waste Tonnes</div>
-              <div className="metric-value" style={{ color: '#6b7280' }}>
-                {(summary.total_waste_tonnes / 1e6).toFixed(2)} Mt
+              <div className="metric-label">Avg NSR</div>
+              <div className="metric-value green">
+                ${(summary.avg_nsr_per_t ?? 0).toFixed(0)}/t
               </div>
             </div>
             {summary.total_nsv_usd != null && (
               <div className="metric" style={{ gridColumn: 'span 2' }}>
-                <div className="metric-label">Total NSV (after all costs)</div>
+                <div className="metric-label">Total NSR (after all costs)</div>
                 <div className="metric-value" style={{ color: summary.total_nsv_usd >= 0 ? 'var(--accent)' : '#ef4444' }}>
                   ${(summary.total_nsv_usd / 1e6).toFixed(1)}M USD
                 </div>

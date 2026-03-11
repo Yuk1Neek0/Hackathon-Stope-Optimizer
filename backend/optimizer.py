@@ -249,8 +249,12 @@ def extract_stopes(
         "ga_cost_per_t":          economics.get("ga_cost_per_t",            5.0),
         "sustaining_capex_per_t": economics.get("sustaining_capex_per_t",   5.0),
         "use_nsv_filter":         economics.get("use_nsv_filter",          False),
+        "nsv_min_usd":            economics.get("nsv_min_usd",             0.0),
+        "nsv_max_usd":            economics.get("nsv_max_usd",             0.0),
     }
-    use_nsv = econ["use_nsv_filter"]
+    use_nsv  = econ["use_nsv_filter"]
+    nsv_min  = econ["nsv_min_usd"]
+    nsv_max  = econ["nsv_max_usd"]
 
     if z_start is None:
         z_start = find_best_z_start(gold_grid, wag_grid, cutoff_grade)
@@ -281,9 +285,12 @@ def extract_stopes(
                 gold_oz    = gold_grams / 31.1035
                 nsv        = _compute_nsv(gold_oz, tonnes, econ)
 
-                # NSV filter: skip stopes with negative value when use_nsv_filter=True
-                if use_nsv and nsv <= 0:
-                    continue
+                # NSV filter: skip stopes outside the requested NSV range
+                if use_nsv:
+                    if nsv < nsv_min:
+                        continue
+                    if nsv_max > 0 and nsv > nsv_max:
+                        continue
 
                 x_min = float(x_coords[xi]               - half)
                 x_max = float(x_coords[xi + STOPE_L - 1] + half)
@@ -295,22 +302,67 @@ def extract_stopes(
                 ore_tonnes   = tonnes - waste_t
                 dilution_pct = (waste_t / tonnes * 100.0) if tonnes > 0 else 0.0
 
+                # Recovered Au: apply dilution, mining recovery, met recovery, payable
+                dilution  = econ.get("dilution_factor",         0.15)
+                mine_rec  = econ.get("mining_recovery",         0.90)
+                met_rec   = econ.get("metallurgical_recovery",  0.92)
+                payable   = econ.get("payable_pct",            0.995)
+                recovered_oz = gold_oz * (1.0 - dilution) * mine_rec * met_rec * payable
+
+                nsr_per_t = nsv / tonnes if tonnes > 0 else 0.0
+
+                # Economic breakdown (for per-stope waterfall chart)
+                mined_t      = tonnes * mine_rec
+                payable_oz_v = gold_oz * (1.0 - dilution) * mine_rec * met_rec * payable
+                gross_rev    = payable_oz_v * econ["gold_price_usd"]
+                royalty_v    = gross_rev * econ["royalty_pct"]
+                mining_v     = mined_t * econ["mining_cost_per_t"]
+                proc_v       = mined_t * econ["processing_cost_per_t"]
+                refining_v   = payable_oz_v * econ["refining_cost_per_oz"]
+                ga_v         = mined_t * econ.get("ga_cost_per_t",          5.0)
+                sust_v       = mined_t * econ.get("sustaining_capex_per_t", 5.0)
+
                 k += 1
                 stopes.append({
-                    "stope_id":    f"Stope_{k:04d}",
+                    "stope_id":      f"Stope_{k:04d}",
+                    # World coordinates (mine grid)
+                    "easting":       round((x_min + x_max) / 2, 1),
+                    "northing":      round((y_min + y_max) / 2, 1),
+                    "rl":            round((z_min + z_max) / 2, 1),
+                    "level_name":    f"{z_min:.0f} RL",
+                    # Geometry
                     "x_min": x_min, "x_max": x_max,
                     "y_min": y_min, "y_max": y_max,
                     "z_min": z_min, "z_max": z_max,
+                    "strike_length": float(STOPE_LENGTH_M),
+                    "stope_height":  float(STOPE_HEIGHT_M),
+                    "stope_width":   float(STOPE_THICKNESS_M),
                     "volume":        float(STOPE_VOLUME),
+                    # Tonnage
                     "tonnes":        round(tonnes,       2),
                     "ore_tonnes":    round(ore_tonnes,   2),
                     "waste_tonnes":  round(waste_t,      2),
                     "dilution_pct":  round(dilution_pct, 2),
                     "avg_density":   round(avg_den,      4),
+                    # Grade & metal
+                    "head_grade":    round(float(wag_grid[xi, yi, zi]), 4),  # blended (diluted) grade
                     "gold_grams":    round(gold_grams,   2),
-                    "gold_oz":       round(gold_oz,      2),
+                    "contained_oz":  round(gold_oz,      2),
+                    "recovered_oz":  round(recovered_oz, 2),
+                    # Economics
+                    "nsr_per_t":     round(nsr_per_t,    2),
                     "nsv_usd":       round(nsv,          0),
+                    # Economic breakdown (for waterfall chart)
+                    "gross_revenue_usd":   round(gross_rev,  0),
+                    "royalty_usd":         round(royalty_v,  0),
+                    "mining_cost_usd":     round(mining_v,   0),
+                    "processing_cost_usd": round(proc_v,     0),
+                    "refining_cost_usd":   round(refining_v, 0),
+                    "ga_cost_usd":         round(ga_v,       0),
+                    "sustaining_cost_usd": round(sust_v,     0),
+                    # Legacy / metadata
                     "avg_grade":     round(float(wag_grid[xi, yi, zi]), 4),
+                    "gold_oz":       round(gold_oz,      2),
                     "cutoff_used":   float(cutoff_grade),
                     "level_z":       round(z_min, 1),
                 })

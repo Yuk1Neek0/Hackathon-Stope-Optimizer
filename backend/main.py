@@ -121,6 +121,8 @@ class EconomicParams(BaseModel):
     ga_cost_per_t:          float = Field(default=5.0,    ge=0.0,        description="G&A overhead USD/tonne mined (corporate + site admin, typical $3–8/t)")
     sustaining_capex_per_t: float = Field(default=5.0,    ge=0.0,        description="Sustaining capital USD/tonne mined (development + equipment, typical $3–8/t)")
     use_nsv_filter:         bool  = Field(default=False,                  description="Filter by NSV>0 (profit-based) instead of WAG>=cutoff")
+    nsv_min_usd:            float = Field(default=0.0,    ge=0.0,        description="Minimum NSV per stope in USD (0 = any profitable stope)")
+    nsv_max_usd:            float = Field(default=0.0,    ge=0.0,        description="Maximum NSV per stope in USD (0 = no upper limit)")
 
 class OptimizeRequest(BaseModel):
     cutoff_grade:  float        = Field(default=10.0, ge=0.0, description="WAG cutoff grade g/t Au (Part 1 mandatory: 10 g/t)")
