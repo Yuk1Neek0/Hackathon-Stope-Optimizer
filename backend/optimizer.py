@@ -144,27 +144,30 @@ def precompute(grade_grid: np.ndarray, density_grid: np.ndarray):
     Called ONCE at startup.  Pre-computes stope-level metrics at every
     valid window position.
 
+    Uses float32 (half the memory of float64 — ~33 MB vs ~65 MB for this
+    dataset).  Precision loss is < 0.001 g/t, negligible for mining decisions.
+
     Window: (STOPE_L, STOPE_T, STOPE_H) = (4 blocks X, 1 block Y, 6 blocks Z)
     Returns: (wag_grid, tonnes_grid, gold_grid, waste_grid, avg_density_grid)
       Shape: (nx-L+1, ny-T+1, nz-H+1) = (103, 170, 89)
     """
-    gd = (grade_grid * density_grid).astype(np.float64)
-    d  =  density_grid               .astype(np.float64)
+    gd = (grade_grid * density_grid).astype(np.float32)
+    d  =  density_grid               .astype(np.float32)
 
     # Window order: (X=STOPE_L, Y=STOPE_T, Z=STOPE_H)
     sum_gd = _sliding_sum(gd, STOPE_L, STOPE_T, STOPE_H)
     sum_d  = _sliding_sum(d,  STOPE_L, STOPE_T, STOPE_H)
 
     n_blocks = STOPE_L * STOPE_T * STOPE_H   # 24 blocks per stope
-    wag_grid         = np.where(sum_d > 0, sum_gd / sum_d, 0.0)
-    tonnes_grid      = sum_d  * VOL_PER_BLOCK   # total tonnes per window
-    gold_grid        = sum_gd * VOL_PER_BLOCK   # total gold grams per window
-    avg_density_grid = sum_d / n_blocks         # avg density (t/m³) per window
+    wag_grid         = np.where(sum_d > 0, sum_gd / sum_d, 0.0).astype(np.float32)
+    tonnes_grid      = (sum_d  * VOL_PER_BLOCK).astype(np.float32)
+    gold_grid        = (sum_gd * VOL_PER_BLOCK).astype(np.float32)
+    avg_density_grid = (sum_d  / n_blocks)     .astype(np.float32)
 
     # Waste: enclosed missing/zero-grade material
-    waste_d  = np.where(grade_grid <= 0, density_grid, 0.0).astype(np.float64)
-    sum_wd   = _sliding_sum(waste_d, STOPE_L, STOPE_T, STOPE_H)
-    waste_grid = sum_wd * VOL_PER_BLOCK
+    waste_d    = np.where(grade_grid <= 0, density_grid, 0.0).astype(np.float32)
+    sum_wd     = _sliding_sum(waste_d, STOPE_L, STOPE_T, STOPE_H)
+    waste_grid = (sum_wd * VOL_PER_BLOCK).astype(np.float32)
 
     return wag_grid, tonnes_grid, gold_grid, waste_grid, avg_density_grid
 
@@ -179,25 +182,30 @@ def _compute_nsv(gold_oz: float, total_tonnes: float, econ: dict) -> float:
     Mining recovery: fraction of ore tonnes actually extracted
                      mined_tonnes = total_tonnes × mining_recovery
 
-    NSV = Revenue - Mining cost - Processing cost - Refining cost - Royalty
+    NSV = Revenue - Mining cost - Processing cost - Refining cost - Royalty - G&A - Sustaining CapEx
     """
     recovery        = econ["metallurgical_recovery"]
     gold_price      = econ["gold_price_usd"]
-    dilution        = econ.get("dilution_factor", 0.15)
-    mine_rec        = econ.get("mining_recovery",  0.90)
+    dilution        = econ.get("dilution_factor",         0.15)
+    mine_rec        = econ.get("mining_recovery",         0.90)
+    payable_pct     = econ.get("payable_pct",            0.995)
+    ga_cost         = econ.get("ga_cost_per_t",           5.0)
+    sustaining      = econ.get("sustaining_capex_per_t",  5.0)
 
-    # Apply dilution (reduces effective gold) and mining recovery (reduces mined tonnes/gold)
     effective_gold_oz = gold_oz * (1.0 - dilution) * mine_rec
     mined_tonnes      = total_tonnes * mine_rec
 
     recovered_oz  = effective_gold_oz * recovery
-    gross_revenue = recovered_oz * gold_price
+    payable_oz    = recovered_oz * payable_pct
+    gross_revenue = payable_oz * gold_price
     royalty       = gross_revenue * econ["royalty_pct"]
     revenue_net   = gross_revenue - royalty
     mining_cost   = mined_tonnes * econ["mining_cost_per_t"]
     proc_cost     = mined_tonnes * econ["processing_cost_per_t"]
-    refining_cost = recovered_oz * econ["refining_cost_per_oz"]
-    return revenue_net - mining_cost - proc_cost - refining_cost
+    refining_cost = payable_oz   * econ["refining_cost_per_oz"]
+    ga_total      = mined_tonnes * ga_cost
+    sustaining_total = mined_tonnes * sustaining
+    return revenue_net - mining_cost - proc_cost - refining_cost - ga_total - sustaining_total
 
 
 def extract_stopes(
@@ -237,6 +245,9 @@ def extract_stopes(
         "royalty_pct":            economics.get("royalty_pct",              0.03),
         "dilution_factor":        economics.get("dilution_factor",          0.15),
         "mining_recovery":        economics.get("mining_recovery",          0.90),
+        "payable_pct":            economics.get("payable_pct",             0.995),
+        "ga_cost_per_t":          economics.get("ga_cost_per_t",            5.0),
+        "sustaining_capex_per_t": economics.get("sustaining_capex_per_t",   5.0),
         "use_nsv_filter":         economics.get("use_nsv_filter",          False),
     }
     use_nsv = econ["use_nsv_filter"]

@@ -117,6 +117,9 @@ class EconomicParams(BaseModel):
     royalty_pct:            float = Field(default=0.03,   ge=0.0, le=1.0, description="Royalty as fraction of NSR (govt royalty typical 2–5%)")
     dilution_factor:        float = Field(default=0.15,   ge=0.0, le=0.5, description="Waste dilution fraction at stope walls (typical 10–25%)")
     mining_recovery:        float = Field(default=0.90,   ge=0.0, le=1.0, description="Fraction of ore tonnes actually extracted (typical 85–95%)")
+    payable_pct:            float = Field(default=0.995,  ge=0.5, le=1.0, description="Smelter payable fraction of recovered gold (typical Au: 99.5%)")
+    ga_cost_per_t:          float = Field(default=5.0,    ge=0.0,        description="G&A overhead USD/tonne mined (corporate + site admin, typical $3–8/t)")
+    sustaining_capex_per_t: float = Field(default=5.0,    ge=0.0,        description="Sustaining capital USD/tonne mined (development + equipment, typical $3–8/t)")
     use_nsv_filter:         bool  = Field(default=False,                  description="Filter by NSV>0 (profit-based) instead of WAG>=cutoff")
 
 class OptimizeRequest(BaseModel):
@@ -310,6 +313,39 @@ async def gold_price():
             except Exception:
                 continue
     return {"price": 3300, "source": "fallback"}
+
+
+@app.get("/api/grade-tonnage")
+def grade_tonnage(steps: int = 30):
+    """
+    Grade-tonnage curve: for each cutoff grade, return total mineable tonnes,
+    average grade, and contained gold across all WAG stope positions.
+    Used to visualise how cutoff choice affects resource size and grade.
+    """
+    _require_loaded()
+    wag  = _state["wag_grid"]
+    tg   = _state["tonnes_grid"]
+    gg   = _state["gold_grid"]
+
+    valid = wag > 0
+    wag_vals = wag[valid]
+    max_cog  = float(np.percentile(wag_vals, 99)) if len(wag_vals) else 20.0
+    cutoffs  = np.linspace(0.0, max_cog, steps + 1)
+
+    result = []
+    for cog in cutoffs:
+        mask  = wag >= float(cog)
+        t     = float(tg[mask].sum())
+        g     = float(gg[mask].sum())
+        gold_oz = g / 31.1035
+        result.append({
+            "cutoff":    round(float(cog), 2),
+            "tonnes_mt": round(t / 1e6, 3),
+            "gold_moz":  round(gold_oz / 1e6, 4),
+            "avg_grade": round(g / t if t > 0 else 0.0, 3),
+            "positions": int(mask.sum()),
+        })
+    return {"data": result, "max_cog": round(max_cog, 2)}
 
 
 @app.get("/api/blocks")

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
-import ParameterPanel  from './components/ParameterPanel.jsx'
-import StopViewer3D    from './components/StopViewer3D.jsx'
-import ReportTable     from './components/ReportTable.jsx'
-import ScenarioCompare from './components/ScenarioCompare.jsx'
-import UploadPanel     from './components/UploadPanel.jsx'
+import ParameterPanel    from './components/ParameterPanel.jsx'
+import StopViewer3D      from './components/StopViewer3D.jsx'
+import ReportTable       from './components/ReportTable.jsx'
+import ScenarioCompare   from './components/ScenarioCompare.jsx'
+import UploadPanel       from './components/UploadPanel.jsx'
+import GradeTonnageCurve from './components/GradeTonnageCurve.jsx'
 
 // SVG logo — diamond/ore crystal icon
 const Logo = () => (
@@ -17,7 +18,7 @@ const Logo = () => (
   </svg>
 )
 
-const TABS = ['3D View', 'Report Table', 'Compare Scenarios']
+const TABS = ['3D View', 'Report Table', 'Compare Scenarios', 'Grade–Tonnage']
 
 const GOLD_FALLBACK_USD = 3300  // fallback if API unreachable
 
@@ -257,6 +258,7 @@ export default function App() {
             {tab === 0 && <StopViewer3D stopes={stopes} />}
             {tab === 1 && <ReportTable stopes={stopes} summary={summary} />}
             {tab === 2 && <ScenarioCompare goldPrice={goldPrice} />}
+            {tab === 3 && <GradeTonnageCurve cutoff={summary?.cutoff_grade_used ?? 10} />}
           </div>
         </main>
       </div>

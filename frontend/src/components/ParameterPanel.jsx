@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 
-const DEFAULT_CUTOFF = 10.0  // mandatory Part 1 cutoff grade
+const DEFAULT_CUTOFF = 10.0
 
 const PILLAR_OPTIONS = [
   { value: 0, label: 'None (0 m)'   },
@@ -9,88 +9,113 @@ const PILLAR_OPTIONS = [
   { value: 3, label: '15 m (3 blocks)' },
 ]
 
-// Industry benchmarks (underground hard-rock Au mine, 2026)
-//   Mining cost:    $45–55/t   (shallow–moderate depth)
-//   Processing:     $18/t      (standard CIL/CIP circuit)
-//   Refining+Tpt:   $20/oz     (smelting + logistics)
-//   Met. recovery:  92%        (cyanide leach, typical)
-//   Royalty:        3%         (single government royalty)
-//   Cutoff grade:   3.0 g/t    (moderate-depth underground)
 const DEFAULT_ECON = {
-  gold_price_usd:           5200.0,  // live price synced on load
-  mining_cost_per_t:          50.0,  // $/t mined (incl. drilling, blasting, mucking)
-  processing_cost_per_t:      18.0,  // $/t milled (crushing, leach, CIL)
-  refining_cost_per_oz:       20.0,  // $/oz recovered (smelting + transport)
-  metallurgical_recovery:     92.0,  // % — shown as %, sent as fraction
-  royalty_pct:                 3.0,  // % of NSR — shown as %, sent as fraction
-  dilution_factor_pct:        15.0,  // % waste diluting ore grade at stope walls
-  mining_recovery_pct:        90.0,  // % of ore tonnes actually extracted
+  gold_price_usd:           5200.0,
+  mining_cost_per_t:          50.0,
+  processing_cost_per_t:      18.0,
+  refining_cost_per_oz:       20.0,
+  metallurgical_recovery:     92.0,
+  royalty_pct:                 3.0,
+  dilution_factor_pct:        15.0,
+  mining_recovery_pct:        90.0,
+  payable_pct:                99.5,
+  ga_cost_per_t:               5.0,
+  sustaining_capex_per_t:      5.0,
   use_nsv_filter:            false,
 }
 
 function NumField({ label, unit, value, onChange, min, max, step, hint }) {
   return (
-    <div className="field">
-      <label style={{ display: 'flex', justifyContent: 'space-between' }}>
-        <span>{label}</span>
-        <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--mono)', fontSize: '0.72rem' }}>{unit}</span>
-      </label>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 500 }}>{label}</span>
+        <span style={{ fontSize: '0.65rem', color: '#4b5563', fontFamily: 'var(--mono)' }}>{unit}</span>
+      </div>
       <input
         type="number"
         min={min} max={max} step={step}
         value={value}
         onChange={e => onChange(parseFloat(e.target.value) || 0)}
+        style={{
+          background: '#0a0e1a', border: '1px solid #1f2937', borderRadius: 5,
+          color: 'var(--text)', fontFamily: 'var(--mono)', fontSize: '0.78rem',
+          padding: '5px 8px', width: '100%',
+        }}
       />
       {hint && (
-        <div style={{ fontSize: '0.62rem', color: 'var(--text-muted)', marginTop: 2 }}>{hint}</div>
+        <div style={{ fontSize: '0.6rem', color: '#374151', marginTop: 1 }}>{hint}</div>
       )}
     </div>
   )
 }
 
+function SectionLabel({ children }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0 4px' }}>
+      <div style={{ flex: 1, height: 1, background: '#1f2937' }} />
+      <span style={{ fontSize: '0.6rem', color: '#374151', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+        {children}
+      </span>
+      <div style={{ flex: 1, height: 1, background: '#1f2937' }} />
+    </div>
+  )
+}
+
 export default function ParameterPanel({ onRun, loading, summary, loadTime, goldPrice = 3200 }) {
-  const [cutoff,   setCutoff]   = useState(DEFAULT_CUTOFF)
-  const [pillar,   setPillar]   = useState(1)
-  const [zStart,   setZStart]   = useState('auto')
-  const [econ,     setEcon]     = useState({ ...DEFAULT_ECON, gold_price_usd: goldPrice })
-  const [econOpen, setEconOpen] = useState(false)
+  const [cutoff, setCutoff] = useState(DEFAULT_CUTOFF)
+  const [pillar, setPillar] = useState(1)
+  const [zStart, setZStart] = useState('auto')
+  const [econ,   setEcon]   = useState({ ...DEFAULT_ECON, gold_price_usd: goldPrice })
+
+  const userChangedGoldPrice = React.useRef(false)
 
   const setField = (key, val) => {
     if (key === 'gold_price_usd') userChangedGoldPrice.current = true
     setEcon(prev => ({ ...prev, [key]: val }))
   }
 
-  // Track whether user has manually overridden the gold price
-  const userChangedGoldPrice = React.useRef(false)
-
-  // Sync gold price when live fetch resolves (only if user hasn't manually changed it)
   useEffect(() => {
     if (!userChangedGoldPrice.current) {
       setEcon(prev => ({ ...prev, gold_price_usd: goldPrice }))
     }
   }, [goldPrice])
 
-  // Implied breakeven cutoff grade from current cost inputs
-  // Formula: COG (g/t) = (mining + processing) cost per tonne
-  //                    ÷ net revenue per gram
-  // net revenue per gram = (price × (1-royalty) × recovery - refining×recovery) / 31.1035
-  const impliedCutoff = (() => {
-    const rec      = econ.metallurgical_recovery / 100
-    const dil      = econ.dilution_factor_pct    / 100
-    const mineRec  = econ.mining_recovery_pct    / 100
-    // Net revenue per oz of in-situ gold after dilution, mine recovery, met recovery, royalty, refining
-    const effectiveFactor = (1 - dil) * mineRec * rec
-    const netRevPerOz   = econ.gold_price_usd * (1 - econ.royalty_pct / 100) * effectiveFactor
-                          - econ.refining_cost_per_oz * effectiveFactor
-    const netRevPerGram = netRevPerOz / 31.1035
-    const totalCostPerT = (econ.mining_cost_per_t + econ.processing_cost_per_t) * mineRec
-    const cog = netRevPerGram > 0 ? totalCostPerT / netRevPerGram : null
-    return cog && isFinite(cog) && cog > 0 ? cog.toFixed(2) : '—'
+  const useNSV = econ.use_nsv_filter
+
+  const switchMode = (nsv) => {
+    const n = { ...econ, use_nsv_filter: nsv }
+    setEcon(n)
+    if (summary) triggerRun(n)
+  }
+
+  // Lane's three cutoff grades — computed from shared econ params
+  const cutoffGrades = (() => {
+    const rec     = econ.metallurgical_recovery / 100
+    const dil     = econ.dilution_factor_pct    / 100
+    const mineRec = econ.mining_recovery_pct    / 100
+    const payable = econ.payable_pct            / 100
+    const royalty = econ.royalty_pct            / 100
+    const effFactor   = (1 - dil) * mineRec * rec * payable
+    const netRevPerOz = econ.gold_price_usd * (1 - royalty) * effFactor
+                        - econ.refining_cost_per_oz * effFactor
+    const netRevPerG  = netRevPerOz / 31.1035
+    if (netRevPerG <= 0) return { breakeven: '—', marginal: '—', incremental: '—' }
+    const calc = costs => {
+      const v = costs / netRevPerG
+      return isFinite(v) && v > 0 ? v.toFixed(2) : '—'
+    }
+    const mine = econ.mining_cost_per_t * mineRec
+    const proc = econ.processing_cost_per_t * mineRec
+    const ga   = econ.ga_cost_per_t * mineRec
+    const sust = econ.sustaining_capex_per_t * mineRec
+    return {
+      breakeven:   calc(mine + proc + ga + sust),
+      incremental: calc(mine + proc),
+      marginal:    calc(proc),
+    }
   })()
 
   const triggerRun = (econOverride = econ) => {
-    // When NSV filter is on, set cutoff=0 so ALL stope positions are evaluated
-    // and only NSV>0 (profitability) determines selection
     const effectiveCutoff = econOverride.use_nsv_filter ? 0 : cutoff
     onRun(
       effectiveCutoff,
@@ -105,20 +130,18 @@ export default function ParameterPanel({ onRun, loading, summary, loadTime, gold
         royalty_pct:             econOverride.royalty_pct / 100,
         dilution_factor:         econOverride.dilution_factor_pct / 100,
         mining_recovery:         econOverride.mining_recovery_pct / 100,
+        payable_pct:             econOverride.payable_pct / 100,
+        ga_cost_per_t:           econOverride.ga_cost_per_t,
+        sustaining_capex_per_t:  econOverride.sustaining_capex_per_t,
         use_nsv_filter:          econOverride.use_nsv_filter,
       }
     )
   }
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    triggerRun()
-  }
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
 
-      {/* Stope geometry (read-only — Part 1 fixed) */}
+      {/* Fixed Stope Geometry */}
       <div className="card">
         <div className="card-title">Fixed Stope Geometry</div>
         <div className="dim-info">
@@ -131,192 +154,262 @@ export default function ParameterPanel({ onRun, loading, summary, loadTime, gold
 
       {/* Main form */}
       <div className="card">
-        <div className="card-title">Economic Parameters</div>
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <form onSubmit={e => { e.preventDefault(); triggerRun() }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
 
-          {/* Cutoff grade */}
-          <div className="field">
-            <label style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Cutoff Grade (g/t Au)</span>
-              <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                {econ.use_nsv_filter ? 'overridden by NSV' : 'WAG mode'}
-              </span>
-            </label>
-            <div className="range-row">
-              <input
-                type="range" min={0.5} max={20} step={0.5}
-                value={cutoff}
-                onChange={e => setCutoff(parseFloat(e.target.value))}
-                style={{ flex: 1 }}
-                disabled={econ.use_nsv_filter}
-              />
-              <span className="range-value">{cutoff.toFixed(1)}</span>
+          {/* ── 1. Cutoff Method toggle ── */}
+          <div>
+            <div style={{ fontSize: '0.68rem', color: '#4b5563', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>
+              Cutoff Method
             </div>
-            <input
-              type="number" min={0.1} max={30} step={0.1}
-              value={cutoff}
-              onChange={e => setCutoff(parseFloat(e.target.value) || DEFAULT_CUTOFF)}
-              disabled={econ.use_nsv_filter}
-            />
-          </div>
-
-          {/* NSV filter toggle */}
-          <div style={{
-            background: econ.use_nsv_filter ? '#0d2d1a' : 'var(--bg)',
-            border: `1px solid ${econ.use_nsv_filter ? '#16a34a' : 'var(--border)'}`,
-            borderRadius: 'var(--radius)',
-            padding: '8px 10px',
-            transition: 'all 0.2s',
-          }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none' }}>
-              <input
-                type="checkbox"
-                checked={econ.use_nsv_filter}
-                onChange={e => {
-                  const newEcon = { ...econ, use_nsv_filter: e.target.checked }
-                  setEcon(newEcon)
-                  if (summary) triggerRun(newEcon)  // auto-rerun if results exist
+            <div style={{
+              display: 'grid', gridTemplateColumns: '1fr 1fr',
+              background: '#0a0e1a', border: '1px solid #1f2937',
+              borderRadius: 8, padding: 3, gap: 3,
+            }}>
+              <button
+                type="button"
+                onClick={() => switchMode(false)}
+                style={{
+                  background: !useNSV ? '#f59e0b' : 'transparent',
+                  border: 'none', borderRadius: 6,
+                  color: !useNSV ? '#0a0e1a' : '#6b7280',
+                  fontSize: '0.75rem', fontWeight: !useNSV ? 700 : 500,
+                  padding: '7px 4px', cursor: 'pointer', fontFamily: 'Inter',
+                  transition: 'all 0.15s',
                 }}
-                style={{ accentColor: '#16a34a', width: 14, height: 14 }}
-              />
-              <div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text)', fontWeight: 600 }}>
-                  Use NSV Filter
+              >
+                WAG Mode
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode(true)}
+                style={{
+                  background: useNSV ? '#16a34a' : 'transparent',
+                  border: 'none', borderRadius: 6,
+                  color: useNSV ? '#ffffff' : '#6b7280',
+                  fontSize: '0.75rem', fontWeight: useNSV ? 700 : 500,
+                  padding: '7px 4px', cursor: 'pointer', fontFamily: 'Inter',
+                  transition: 'all 0.15s',
+                }}
+              >
+                NSV Filter
+              </button>
+            </div>
+
+            {/* Mode-specific description + WAG cutoff slider */}
+            {!useNSV ? (
+              <div style={{
+                background: '#130f00', border: '1px solid #78350f',
+                borderRadius: '0 0 8px 8px', borderTop: 'none',
+                padding: '12px 12px 10px', marginTop: -3,
+              }}>
+                <div style={{ fontSize: '0.65rem', color: '#92400e', marginBottom: 8 }}>
+                  Include stopes whose weighted avg grade ≥ cutoff
                 </div>
-                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                  Mine stopes where NSV &gt; 0 — profit-based, ignores cutoff slider
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                  <input
+                    type="range" min={0.5} max={20} step={0.5}
+                    value={cutoff}
+                    onChange={e => setCutoff(parseFloat(e.target.value))}
+                    style={{ flex: 1, accentColor: '#f59e0b' }}
+                  />
+                  <span style={{
+                    fontFamily: 'var(--mono)', fontWeight: 700, fontSize: '1rem',
+                    color: '#f59e0b', minWidth: 48, textAlign: 'right',
+                  }}>
+                    {cutoff.toFixed(1)}
+                  </span>
+                  <span style={{ fontSize: '0.7rem', color: '#92400e' }}>g/t</span>
                 </div>
+                <input
+                  type="number" min={0.1} max={30} step={0.1}
+                  value={cutoff}
+                  onChange={e => setCutoff(parseFloat(e.target.value) || DEFAULT_CUTOFF)}
+                  style={{
+                    background: '#0a0e1a', border: '1px solid #78350f',
+                    borderRadius: 5, color: '#f59e0b', fontFamily: 'var(--mono)',
+                    fontSize: '0.78rem', padding: '5px 8px', width: '100%',
+                  }}
+                />
               </div>
-            </label>
-            {econ.use_nsv_filter && (
-              <div style={{ marginTop: 6, fontSize: '0.7rem', color: '#4ade80', fontFamily: 'var(--mono)' }}>
-                Implied breakeven ≈ {impliedCutoff} g/t at current costs
+            ) : (
+              <div style={{
+                background: '#031a0e', border: '1px solid #14532d',
+                borderRadius: '0 0 8px 8px', borderTop: 'none',
+                padding: '8px 12px', marginTop: -3,
+              }}>
+                <div style={{ fontSize: '0.65rem', color: '#166534' }}>
+                  Include stopes where NSV &gt; 0 — fully profit-based, no manual grade cutoff
+                </div>
               </div>
             )}
           </div>
 
-          {/* Pillar width */}
-          <div className="field">
-            <label>Min Pillar Width</label>
-            <select value={pillar} onChange={e => setPillar(parseInt(e.target.value))}>
-              {PILLAR_OPTIONS.map(o => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-          </div>
+          {/* ── 2. Shared Economic Parameters ── */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: '0.68rem', color: '#4b5563', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+              Economic Parameters
+            </div>
 
-          {/* Z Level */}
-          <div className="field">
-            <label>Z Level Start</label>
-            <select value={zStart} onChange={e => setZStart(e.target.value)}>
-              <option value="auto">Auto (best gold)</option>
-              {[0,1,2,3,4,5].map(n => (
-                <option key={n} value={n}>Offset {n} ({n * 5} m)</option>
-              ))}
-            </select>
-          </div>
+            <SectionLabel>Revenue</SectionLabel>
 
-          {/* Collapsible cost & recovery section */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setEconOpen(o => !o)}
-              style={{
-                width: '100%', background: 'none', border: '1px solid var(--border)',
-                borderRadius: 'var(--radius)', color: 'var(--text-muted)',
-                fontSize: '0.75rem', padding: '6px 10px', cursor: 'pointer',
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-              }}
-            >
-              <span>Cost &amp; Recovery Parameters</span>
-              <span>{econOpen ? '▲' : '▼'}</span>
-            </button>
+            {/* Gold Price */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 500 }}>Gold Price</span>
+                <span style={{ fontSize: '0.65rem', color: '#4b5563', fontFamily: 'var(--mono)' }}>USD/oz</span>
+              </div>
+              <input
+                type="number" min={500} max={15000} step={1}
+                value={econ.gold_price_usd}
+                onChange={e => setField('gold_price_usd', parseFloat(e.target.value) || 0)}
+                style={{
+                  background: '#0a0e1a', border: '1px solid #1f2937', borderRadius: 5,
+                  color: '#f59e0b', fontFamily: 'var(--mono)', fontSize: '0.85rem',
+                  fontWeight: 700, padding: '5px 8px', width: '100%',
+                }}
+              />
+              <div style={{ fontSize: '0.62rem', color: '#374151', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <span>Live Au spot: ${goldPrice.toLocaleString()}/oz</span>
+                {Math.abs(econ.gold_price_usd - goldPrice) > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => { userChangedGoldPrice.current = false; setField('gold_price_usd', goldPrice) }}
+                    style={{
+                      background: 'none', border: 'none',
+                      color: 'var(--primary)', cursor: 'pointer',
+                      fontSize: '0.62rem', textDecoration: 'underline', padding: 0,
+                    }}
+                  >
+                    sync
+                  </button>
+                )}
+              </div>
+            </div>
 
-            {econOpen && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-                <NumField
-                  label="Gold Price" unit="USD/oz"
-                  value={econ.gold_price_usd}
-                  onChange={v => setField('gold_price_usd', v)}
-                  min={500} max={15000} step={1}
-                />
-                <div style={{ marginTop: -6, fontSize: '0.65rem', color: 'var(--text-muted)' }}>
-                  Live Au spot: ${goldPrice.toLocaleString()}/oz
-                  {Math.abs(econ.gold_price_usd - goldPrice) > 5 && (
-                    <button
-                      type="button"
-                      onClick={() => { userChangedGoldPrice.current = false; setField('gold_price_usd', goldPrice) }}
-                      style={{
-                        marginLeft: 6, background: 'none', border: 'none',
-                        color: 'var(--primary)', cursor: 'pointer',
-                        fontSize: '0.65rem', textDecoration: 'underline', padding: 0,
-                      }}
-                    >
-                      sync to live
-                    </button>
-                  )}
-                </div>
-                <NumField
-                  label="Mining Cost" unit="USD/t mined"
-                  value={econ.mining_cost_per_t}
-                  onChange={v => setField('mining_cost_per_t', v)}
-                  min={0} max={200} step={1}
-                  hint="Drill, blast, muck, haul — typical underground: $30–80/t"
-                />
-                <NumField
-                  label="Processing Cost" unit="USD/t milled"
-                  value={econ.processing_cost_per_t}
-                  onChange={v => setField('processing_cost_per_t', v)}
-                  min={0} max={200} step={1}
-                  hint="Crush, grind, CIL/CIP leach — typical: $12–25/t"
-                />
-                <NumField
-                  label="Refining + Transport" unit="USD/oz recovered"
-                  value={econ.refining_cost_per_oz}
-                  onChange={v => setField('refining_cost_per_oz', v)}
-                  min={0} max={100} step={0.5}
-                  hint="Smelting + logistics to refinery — typical: $15–35/oz"
-                />
-                <NumField
-                  label="Met. Recovery" unit="%"
-                  value={econ.metallurgical_recovery}
-                  onChange={v => setField('metallurgical_recovery', Math.min(100, Math.max(0, v)))}
-                  min={0} max={100} step={0.5}
-                  hint="Cyanide leach (CIL): 88–95% · Heap leach: 60–80%"
-                />
-                <NumField
-                  label="Royalty" unit="% of NSR"
-                  value={econ.royalty_pct}
-                  onChange={v => setField('royalty_pct', Math.min(100, Math.max(0, v)))}
-                  min={0} max={20} step={0.1}
-                  hint="Government royalty — typical: 2–5% of net smelter return"
-                />
-                <NumField
-                  label="Dilution Factor" unit="%"
-                  value={econ.dilution_factor_pct}
-                  onChange={v => setField('dilution_factor_pct', Math.min(50, Math.max(0, v)))}
-                  min={0} max={50} step={1}
-                  hint="Waste rock mixed with ore at stope walls — typical: 10–25%"
-                />
-                <NumField
-                  label="Mining Recovery" unit="%"
-                  value={econ.mining_recovery_pct}
-                  onChange={v => setField('mining_recovery_pct', Math.min(100, Math.max(0, v)))}
-                  min={50} max={100} step={1}
-                  hint="% of ore tonnes actually extracted — typical: 85–95%"
-                />
-                <div style={{
-                  background: 'var(--bg)', border: '1px solid var(--border)',
-                  borderRadius: 'var(--radius)', padding: '6px 10px',
-                  fontSize: '0.72rem', color: 'var(--text-muted)',
-                }}>
-                  Implied breakeven cutoff:{' '}
-                  <span style={{ color: 'var(--primary)', fontFamily: 'var(--mono)', fontWeight: 600 }}>
-                    ~{impliedCutoff} g/t
+            <NumField
+              label="Royalty" unit="% of NSR"
+              value={econ.royalty_pct}
+              onChange={v => setField('royalty_pct', Math.min(100, Math.max(0, v)))}
+              min={0} max={20} step={0.1}
+              hint="Government royalty — typical: 2–5%"
+            />
+
+            <SectionLabel>Costs</SectionLabel>
+
+            <NumField
+              label="Mining Cost" unit="USD/t mined"
+              value={econ.mining_cost_per_t}
+              onChange={v => setField('mining_cost_per_t', v)}
+              min={0} max={200} step={1}
+              hint="Drill, blast, muck, haul — typical: $30–80/t"
+            />
+            <NumField
+              label="Processing Cost" unit="USD/t milled"
+              value={econ.processing_cost_per_t}
+              onChange={v => setField('processing_cost_per_t', v)}
+              min={0} max={200} step={1}
+              hint="Crush, grind, CIL/CIP leach — typical: $12–25/t"
+            />
+            <NumField
+              label="Refining + Transport" unit="USD/oz"
+              value={econ.refining_cost_per_oz}
+              onChange={v => setField('refining_cost_per_oz', v)}
+              min={0} max={100} step={0.5}
+              hint="Smelting + logistics — typical: $15–35/oz"
+            />
+            <NumField
+              label="G&A Overhead" unit="USD/t mined"
+              value={econ.ga_cost_per_t}
+              onChange={v => setField('ga_cost_per_t', v)}
+              min={0} max={50} step={0.5}
+              hint="General & administrative — typical: $3–8/t"
+            />
+            <NumField
+              label="Sustaining CapEx" unit="USD/t mined"
+              value={econ.sustaining_capex_per_t}
+              onChange={v => setField('sustaining_capex_per_t', v)}
+              min={0} max={50} step={0.5}
+              hint="Development + equipment — typical: $3–8/t"
+            />
+
+            <SectionLabel>Recovery Factors</SectionLabel>
+
+            <NumField
+              label="Met. Recovery" unit="%"
+              value={econ.metallurgical_recovery}
+              onChange={v => setField('metallurgical_recovery', Math.min(100, Math.max(0, v)))}
+              min={0} max={100} step={0.5}
+              hint="CIL: 88–95% · Heap leach: 60–80%"
+            />
+            <NumField
+              label="Mining Recovery" unit="%"
+              value={econ.mining_recovery_pct}
+              onChange={v => setField('mining_recovery_pct', Math.min(100, Math.max(0, v)))}
+              min={50} max={100} step={1}
+              hint="% of ore tonnes extracted — typical: 85–95%"
+            />
+            <NumField
+              label="Payable Gold" unit="% (smelter)"
+              value={econ.payable_pct}
+              onChange={v => setField('payable_pct', Math.min(100, Math.max(50, v)))}
+              min={50} max={100} step={0.1}
+              hint="Smelter pays this % of recovered Au — typical: 99–99.9%"
+            />
+            <NumField
+              label="Dilution Factor" unit="%"
+              value={econ.dilution_factor_pct}
+              onChange={v => setField('dilution_factor_pct', Math.min(50, Math.max(0, v)))}
+              min={0} max={50} step={1}
+              hint="Waste mixed at stope walls — typical: 10–25%"
+            />
+
+            {/* Implied Cutoff Grades — always visible, useful in both modes */}
+            <div style={{
+              background: '#0a0e1a', border: '1px solid #1f2937',
+              borderRadius: 6, padding: '8px 10px', marginTop: 2,
+            }}>
+              <div style={{ fontSize: '0.62rem', color: '#374151', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+                Implied Cutoff Grades (Lane's Theory)
+              </div>
+              {[
+                { label: 'Breakeven',   value: cutoffGrades.breakeven,   hint: 'all costs',      color: '#4ade80' },
+                { label: 'Incremental', value: cutoffGrades.incremental, hint: 'mine + process', color: '#f59e0b' },
+                { label: 'Marginal',    value: cutoffGrades.marginal,    hint: 'mill only',      color: '#60a5fa' },
+              ].map(({ label, value, hint, color }) => (
+                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+                  <span style={{ fontSize: '0.7rem', color: '#6b7280' }}>{label}</span>
+                  <span style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
+                    <span style={{ color, fontFamily: 'var(--mono)', fontWeight: 700, fontSize: '0.78rem' }}>~{value} g/t</span>
+                    <span style={{ color: '#374151', fontSize: '0.58rem' }}>{hint}</span>
                   </span>
                 </div>
-              </div>
-            )}
+              ))}
+            </div>
+          </div>
+
+          {/* ── 3. Stope Layout ── */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: '0.68rem', color: '#4b5563', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+              Stope Layout
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Min Pillar Width</label>
+              <select value={pillar} onChange={e => setPillar(parseInt(e.target.value))}>
+                {PILLAR_OPTIONS.map(o => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Z Level Start</label>
+              <select value={zStart} onChange={e => setZStart(e.target.value)}>
+                <option value="auto">Auto (best gold)</option>
+                {[0,1,2,3,4,5].map(n => (
+                  <option key={n} value={n}>Offset {n} ({n * 5} m)</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <button className="btn btn-primary" type="submit" disabled={loading}>

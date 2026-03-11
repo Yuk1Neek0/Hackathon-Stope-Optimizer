@@ -40,13 +40,27 @@ const GRADE_COLORSCALE = [
   [1,    '#dc2626'],
 ]
 
+// Camera presets — matches how mining engineers read the orebody
+const CAMERAS = {
+  '3D':          { eye: { x: 1.6, y: 0.5, z: 0.8 }, up: { x: 0, y: 0, z: 1 } },
+  'Long Section':{ eye: { x: 0,   y: 2.5, z: 0.2 }, up: { x: 0, y: 0, z: 1 } },  // looking along Y (Northing)
+  'Plan View':   { eye: { x: 0,   y: 0,   z: 3.0 }, up: { x: 0, y: 1, z: 0 } },  // looking down (stopes appear flat)
+  'Cross Section':{ eye:{ x: 2.5, y: 0,   z: 0.2 }, up: { x: 0, y: 0, z: 1 } },  // looking along X (Easting)
+}
+
+const VIEW_MODES = ['Stopes', 'Ore Body', 'Both']
+
 export default function StopViewer3D({ stopes }) {
-  const [showBlocks, setShowBlocks]     = useState(false)
-  const [blockData,  setBlockData]      = useState(null)
+  const [displayMode, setDisplayMode]   = useState('Stopes')
+  const [blockData,   setBlockData]     = useState(null)
   const [blockLoading, setBlockLoading] = useState(false)
   const [minGrade, setMinGrade]         = useState(2.0)
+  const [view,    setView]              = useState('3D')
 
-  // Fetch raw block model when overlay is toggled on
+  const showBlocks = displayMode === 'Ore Body' || displayMode === 'Both'
+  const showStopes = displayMode === 'Stopes'   || displayMode === 'Both'
+
+  // Fetch raw block model when ore body is needed
   useEffect(() => {
     if (!showBlocks) return
     setBlockLoading(true)
@@ -79,7 +93,7 @@ export default function StopViewer3D({ stopes }) {
   // Build traces
   const traces = []
 
-  // Trace 1: raw ore blocks (scatter3d) — shown when overlay is on
+  // Trace 1: raw ore blocks (scatter3d)
   if (showBlocks && blockData) {
     traces.push({
       type: 'scatter3d',
@@ -100,7 +114,7 @@ export default function StopViewer3D({ stopes }) {
   }
 
   // Trace 2: stope boxes (mesh3d)
-  traces.push({
+  if (showStopes) traces.push({
     type: 'mesh3d',
     x: mesh.x,
     y: mesh.y,
@@ -120,7 +134,7 @@ export default function StopViewer3D({ stopes }) {
       bordercolor: '#1f2937',
       len: 0.7,
     },
-    opacity: showBlocks ? 0.45 : 0.82,
+    opacity: displayMode === 'Both' ? 0.45 : 0.82,
     hovertemplate: '%{text}<extra></extra>',
     text: mesh.text,
     flatshading: false,
@@ -129,9 +143,11 @@ export default function StopViewer3D({ stopes }) {
     name: 'Economic Stopes',
   })
 
-  const title = showBlocks
+  const title = displayMode === 'Both'
     ? `OreVista — Ore Body vs ${stopes.length.toLocaleString()} Economic Stopes`
-    : `OreVista — ${stopes.length.toLocaleString()} Economic Stopes`
+    : displayMode === 'Ore Body'
+      ? `OreVista — Ore Body`
+      : `OreVista — ${stopes.length.toLocaleString()} Economic Stopes`
 
   const layout = {
     paper_bgcolor: '#0a0e1a',
@@ -147,8 +163,8 @@ export default function StopViewer3D({ stopes }) {
       yaxis: { title: 'Northing (m)',  gridcolor: '#1f2937', color: '#9ca3af', tickfont: { size: 9 } },
       zaxis: { title: 'Elevation (m)', gridcolor: '#1f2937', color: '#9ca3af', tickfont: { size: 9 } },
       bgcolor: '#0a0e1a',
-      camera: { eye: { x: 1.5, y: 1.5, z: 0.8 } },
-      aspectmode: 'data',
+      camera: CAMERAS[view],
+      aspectmode: 'auto',
     },
     legend: {
       x: 0.01, y: 0.99,
@@ -157,30 +173,58 @@ export default function StopViewer3D({ stopes }) {
       borderwidth: 1,
       font: { color: '#9ca3af', size: 10 },
     },
-    showlegend: showBlocks,
+    showlegend: displayMode === 'Both',
   }
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-      {/* Overlay controls */}
+      {/* View preset buttons */}
+      <div style={{
+        position: 'absolute', top: 8, right: 8, zIndex: 10,
+        display: 'flex', gap: 4,
+      }}>
+        {Object.keys(CAMERAS).map(v => (
+          <button
+            key={v}
+            onClick={() => setView(v)}
+            style={{
+              background: view === v ? '#f59e0b' : '#111827cc',
+              border: `1px solid ${view === v ? '#f59e0b' : '#1f2937'}`,
+              borderRadius: 6,
+              color: view === v ? '#0a0e1a' : '#9ca3af',
+              fontSize: '0.68rem', fontWeight: view === v ? 700 : 400,
+              padding: '4px 8px', cursor: 'pointer',
+              fontFamily: 'Inter',
+            }}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+
+      {/* Display mode toggle */}
       <div style={{
         position: 'absolute', top: 8, left: 8, zIndex: 10,
-        display: 'flex', alignItems: 'center', gap: 8,
+        display: 'flex', alignItems: 'center', gap: 6,
         background: '#111827cc', border: '1px solid #1f2937',
         borderRadius: 8, padding: '6px 10px',
       }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', userSelect: 'none' }}>
-          <input
-            type="checkbox"
-            checked={showBlocks}
-            onChange={e => setShowBlocks(e.target.checked)}
-            style={{ accentColor: '#f59e0b', width: 14, height: 14 }}
-          />
-          <span style={{ fontSize: '0.75rem', color: '#f3f4f6', fontFamily: 'Inter' }}>
-            Show Ore Body
-          </span>
-          {blockLoading && <span className="spinner" style={{ width: 12, height: 12 }} />}
-        </label>
+        {VIEW_MODES.map(mode => (
+          <button
+            key={mode}
+            onClick={() => setDisplayMode(mode)}
+            style={{
+              background: displayMode === mode ? '#f59e0b' : 'transparent',
+              border: `1px solid ${displayMode === mode ? '#f59e0b' : '#374151'}`,
+              borderRadius: 5,
+              color: displayMode === mode ? '#0a0e1a' : '#9ca3af',
+              fontSize: '0.7rem', fontWeight: displayMode === mode ? 700 : 400,
+              padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter',
+            }}
+          >
+            {mode}
+          </button>
+        ))}
 
         {showBlocks && (
           <>
@@ -200,6 +244,7 @@ export default function StopViewer3D({ stopes }) {
               />
               <span style={{ color: '#6b7280' }}>g/t</span>
             </label>
+            {blockLoading && <span className="spinner" style={{ width: 12, height: 12 }} />}
             {blockData && (
               <span style={{ fontSize: '0.68rem', color: '#6b7280', fontFamily: 'JetBrains Mono' }}>
                 {blockData.count.toLocaleString()} blocks
