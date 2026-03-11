@@ -3,6 +3,7 @@ import ParameterPanel  from './components/ParameterPanel.jsx'
 import StopViewer3D    from './components/StopViewer3D.jsx'
 import ReportTable     from './components/ReportTable.jsx'
 import ScenarioCompare from './components/ScenarioCompare.jsx'
+import UploadPanel     from './components/UploadPanel.jsx'
 
 // SVG logo — diamond/ore crystal icon
 const Logo = () => (
@@ -18,16 +19,18 @@ const Logo = () => (
 
 const TABS = ['3D View', 'Report Table', 'Compare Scenarios']
 
-const GOLD_FALLBACK_USD = 3200  // fallback if API unreachable
+const GOLD_FALLBACK_USD = 3300  // fallback if API unreachable
 
 export default function App() {
   const [tab,       setTab]       = useState(0)
   const [stopes,    setStopes]    = useState(null)
   const [summary,   setSummary]   = useState(null)
   const [loading,   setLoading]   = useState(false)
-  const [status,    setStatus]    = useState('loading')  // 'loading' | 'ready' | 'error'
+  const [status,    setStatus]    = useState('loading')  // 'loading' | 'processing' | 'ready' | 'error'
   const [loadTime,  setLoadTime]  = useState(null)
+  const [filename,  setFilename]  = useState(null)
   const [goldPrice, setGoldPrice] = useState(GOLD_FALLBACK_USD)
+  const [showUpload, setShowUpload] = useState(false)
 
   // Poll /api/status until model is loaded
   useEffect(() => {
@@ -39,7 +42,11 @@ export default function App() {
         if (data.loaded) {
           setStatus('ready')
           setLoadTime(data.load_time_s)
+          if (data.filename) setFilename(data.filename)
           clearInterval(timer)
+        } else if (data.processing) {
+          setStatus('processing')
+          attempts = 0  // reset timeout while actively processing
         } else {
           attempts++
           if (attempts > 60) { setStatus('error'); clearInterval(timer) }
@@ -54,18 +61,43 @@ export default function App() {
     return () => clearInterval(timer)
   }, [])
 
-  // Fetch live gold spot price (USD/oz) — refresh every 5 minutes
+  // After upload completes, re-poll until ready
+  const handleUploaded = (uploadResult) => {
+    setShowUpload(false)
+    setStatus('processing')
+    setStopes(null)
+    setSummary(null)
+    setFilename(uploadResult.filename)
+    // re-poll status
+    let attempts = 0
+    const timer = setInterval(async () => {
+      try {
+        const res  = await fetch('/api/status')
+        const data = await res.json()
+        if (data.loaded) {
+          setStatus('ready')
+          setLoadTime(data.load_time_s)
+          clearInterval(timer)
+        } else {
+          attempts++
+          if (attempts > 120) { setStatus('error'); clearInterval(timer) }
+        }
+      } catch { attempts++ }
+    }, 500)
+  }
+
+  // Fetch live gold spot price via backend proxy (avoids browser CORS)
   useEffect(() => {
     const fetchGold = async () => {
       try {
-        const res  = await fetch('https://api.metals.live/v1/spot/gold')
-        const data = await res.json()
-        const price = data?.[0]?.gold ?? data?.gold
-        if (price && price > 0) {
-          setGoldPrice(price)
+        const r = await fetch('/api/gold-price')
+        const d = await r.json()
+        if (d.price && d.price > 100) {
+          console.log('[gold] live price:', d.price, 'via', d.source)
+          setGoldPrice(Math.round(d.price))
         }
-      } catch {
-        // keep fallback
+      } catch (e) {
+        console.warn('[gold] fetch failed, keeping current value', e)
       }
     }
     fetchGold()
@@ -73,11 +105,12 @@ export default function App() {
     return () => clearInterval(timer)
   }, [])
 
-  const handleRun = async (cutoff, pillarBlocks = 1, zStart = null) => {
+  const handleRun = async (cutoff, pillarBlocks = 1, zStart = null, economics = null) => {
     setLoading(true)
     try {
       const body = { cutoff_grade: cutoff, pillar_blocks: pillarBlocks }
       if (zStart !== null) body.z_start = zStart
+      if (economics !== null) body.economics = economics
       const res  = await fetch('/api/optimize', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -147,12 +180,46 @@ export default function App() {
           </div>
         )}
 
+        {/* Upload button */}
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={() => setShowUpload(v => !v)}
+          title="Upload a new block model CSV"
+          style={{ fontSize: '0.75rem' }}
+        >
+          ↑ Upload CSV
+        </button>
+
         <span className={`status-pill ${status}`}>
-          {status === 'loading' && '⏳ Loading model…'}
-          {status === 'ready'   && '✓ Model ready'}
-          {status === 'error'   && '✗ Server error'}
+          {status === 'loading'    && '⏳ Loading model…'}
+          {status === 'processing' && '⏳ Processing…'}
+          {status === 'ready'      && `✓ ${filename ?? 'Model ready'}`}
+          {status === 'error'      && '✗ Server error'}
         </span>
       </header>
+
+      {/* Upload overlay */}
+      {showUpload && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 1000,
+          background: 'rgba(0,0,0,0.6)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}
+          onClick={e => { if (e.target === e.currentTarget) setShowUpload(false) }}
+        >
+          <div style={{
+            background: 'var(--surface)', border: '1px solid var(--border)',
+            borderRadius: 'var(--radius)', minWidth: 480, maxWidth: 560,
+            boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
+              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>Upload Block Model</span>
+              <button onClick={() => setShowUpload(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.1rem' }}>✕</button>
+            </div>
+            <UploadPanel onUploaded={handleUploaded} />
+          </div>
+        </div>
+      )}
 
       {/* Main layout */}
       <div className="main-content">
@@ -189,7 +256,7 @@ export default function App() {
           <div className="tab-content">
             {tab === 0 && <StopViewer3D stopes={stopes} />}
             {tab === 1 && <ReportTable stopes={stopes} summary={summary} />}
-            {tab === 2 && <ScenarioCompare />}
+            {tab === 2 && <ScenarioCompare goldPrice={goldPrice} />}
           </div>
         </main>
       </div>

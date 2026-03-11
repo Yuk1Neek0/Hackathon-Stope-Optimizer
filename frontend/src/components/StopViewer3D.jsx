@@ -61,6 +61,12 @@ export default function StopViewer3D({ stopes }) {
     return buildMesh(stopes)
   }, [stopes])
 
+  const gradeRange = useMemo(() => {
+    if (!stopes || stopes.length === 0) return { min: 0, max: 20 }
+    const grades = stopes.map(s => s.avg_grade)
+    return { min: Math.min(...grades), max: Math.max(...grades) }
+  }, [stopes])
+
   if (!stopes || stopes.length === 0) {
     return (
       <div className="empty-state">
@@ -103,6 +109,8 @@ export default function StopViewer3D({ stopes }) {
     j: mesh.j,
     k: mesh.k,
     intensity: mesh.intensity,
+    cmin: gradeRange.min,
+    cmax: gradeRange.max,
     colorscale: GRADE_COLORSCALE,
     showscale: true,
     colorbar: {

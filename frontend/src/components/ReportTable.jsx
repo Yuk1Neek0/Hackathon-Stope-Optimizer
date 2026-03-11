@@ -9,6 +9,7 @@ const COLUMNS = [
   { key: 'dilution_pct',label: 'Dilution %',    fmt: v => v != null ? v.toFixed(1) + '%' : '—', align: 'right' },
   { key: 'gold_grams',  label: 'Gold (g)',      fmt: v => v.toLocaleString(undefined, { maximumFractionDigits: 0 }), align: 'right' },
   { key: 'gold_oz',     label: 'Gold (oz)',     fmt: v => v.toLocaleString(undefined, { maximumFractionDigits: 0 }), align: 'right' },
+  { key: 'nsv_usd',    label: 'NSV (USD)',     fmt: v => v != null ? '$' + v.toLocaleString(undefined, { maximumFractionDigits: 0 }) : '—', align: 'right' },
   { key: 'volume',      label: 'Volume (m³)',   fmt: v => v.toLocaleString(),     align: 'right' },
   { key: 'x_min',       label: 'X min',         fmt: v => v.toFixed(1),           align: 'right' },
   { key: 'x_max',       label: 'X max',         fmt: v => v.toFixed(1),           align: 'right' },

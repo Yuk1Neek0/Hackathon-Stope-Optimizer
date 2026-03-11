@@ -21,7 +21,8 @@ import time
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+import httpx
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -41,6 +42,8 @@ log = logging.getLogger("orevista")
 
 _state: dict = {
     "loaded":            False,
+    "processing":        False,   # True while upload is being parsed/computed
+    "filename":          None,    # name of currently loaded file
     "grade_grid":        None,
     "density_grid":      None,
     "x_coords":          None,
@@ -104,16 +107,31 @@ app.add_middleware(
 # Schemas
 # ---------------------------------------------------------------------------
 
+class EconomicParams(BaseModel):
+    # Defaults reflect 2026 industry benchmarks for underground hard-rock Au mines
+    gold_price_usd:         float = Field(default=5200.0, ge=0.0,        description="Gold spot price USD/oz")
+    mining_cost_per_t:      float = Field(default=50.0,   ge=0.0,        description="Mining cost USD/tonne mined (drill+blast+muck+haul)")
+    processing_cost_per_t:  float = Field(default=18.0,   ge=0.0,        description="Processing cost USD/tonne milled (crush+leach+CIL)")
+    refining_cost_per_oz:   float = Field(default=20.0,   ge=0.0,        description="Refining + transport USD/oz recovered (smelt+logistics)")
+    metallurgical_recovery: float = Field(default=0.92,   ge=0.0, le=1.0, description="Met recovery fraction 0–1 (cyanide leach typical 88–95%)")
+    royalty_pct:            float = Field(default=0.03,   ge=0.0, le=1.0, description="Royalty as fraction of NSR (govt royalty typical 2–5%)")
+    dilution_factor:        float = Field(default=0.15,   ge=0.0, le=0.5, description="Waste dilution fraction at stope walls (typical 10–25%)")
+    mining_recovery:        float = Field(default=0.90,   ge=0.0, le=1.0, description="Fraction of ore tonnes actually extracted (typical 85–95%)")
+    use_nsv_filter:         bool  = Field(default=False,                  description="Filter by NSV>0 (profit-based) instead of WAG>=cutoff")
+
 class OptimizeRequest(BaseModel):
-    cutoff_grade:  float      = Field(default=10.0, ge=0.0)
-    z_start:       int | None = Field(default=None, ge=0, le=5,
-                                      description="Z level offset 0-5. None = auto-select best.")
-    pillar_blocks: int        = Field(default=1, ge=0, le=4,
-                                      description="Min pillar gap in blocks (0=none, 1=5m, 2=10m).")
+    cutoff_grade:  float        = Field(default=3.0, ge=0.0,  description="WAG cutoff grade g/t Au (typical underground: 2–4 g/t)")
+    z_start:       int | None   = Field(default=None, ge=0, le=5,
+                                        description="Z level offset 0-5. None = auto-select best.")
+    pillar_blocks: int          = Field(default=1, ge=0, le=4,
+                                        description="Min pillar gap in blocks (0=none, 1=5m, 2=10m).")
+    economics:     EconomicParams = Field(default_factory=EconomicParams)
 
 class CompareRequest(BaseModel):
-    cutoff_a: float = Field(default=10.0, ge=0.0)
-    cutoff_b: float = Field(default=8.0,  ge=0.0)
+    cutoff_a:   float         = Field(default=3.0,  ge=0.0)
+    cutoff_b:   float         = Field(default=1.5,  ge=0.0)
+    economics_a: EconomicParams = Field(default_factory=EconomicParams)
+    economics_b: EconomicParams = Field(default_factory=EconomicParams)
 
 
 # ---------------------------------------------------------------------------
@@ -126,8 +144,10 @@ def _require_loaded():
 
 
 def _run_cutoff(cutoff: float, z_start: int | None = None,
-                pillar_blocks: int = 1) -> tuple[list[dict], dict]:
+                pillar_blocks: int = 1,
+                economics: "EconomicParams | None" = None) -> tuple[list[dict], dict]:
     t0 = time.perf_counter()
+    econ = economics or EconomicParams()
     stopes, z_used = opt.extract_stopes(
         _state["wag_grid"],
         _state["tonnes_grid"],
@@ -140,6 +160,7 @@ def _run_cutoff(cutoff: float, z_start: int | None = None,
         cutoff,
         z_start=z_start,
         pillar_blocks=pillar_blocks,
+        economics=econ.model_dump(),
     )
     summary = rep.generate_summary(stopes, z_used)
     summary["runtime_ms"] = round((time.perf_counter() - t0) * 1000, 1)
@@ -154,6 +175,8 @@ def _run_cutoff(cutoff: float, z_start: int | None = None,
 def status():
     return {
         "loaded":      _state["loaded"],
+        "processing":  _state["processing"],
+        "filename":    _state["filename"],
         "load_time_s": _state["load_time_s"],
         "stope_dims":  {
             "length_m":    opt.STOPE_LENGTH_M,
@@ -163,10 +186,62 @@ def status():
     }
 
 
+@app.post("/api/upload")
+async def upload_block_model(file: UploadFile = File(...)):
+    """
+    Accept a CSV block model upload, rebuild all grids, and replace _state.
+    The file must contain columns: XC, YC, ZC, AU, DENSITY.
+    """
+    if not file.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Only CSV files are supported.")
+
+    _state["loaded"]     = False
+    _state["processing"] = True
+    _state["filename"]   = file.filename
+
+    try:
+        data = await file.read()
+        t0 = time.perf_counter()
+
+        grade, density, xc, yc, zc = blk.load_block_model_from_bytes(data)
+        wag, tonnes, gold, waste, avg_den = opt.precompute(grade, density)
+
+        elapsed = time.perf_counter() - t0
+        log.info("Uploaded '%s' processed in %.2fs — grid %s",
+                 file.filename, elapsed, wag.shape)
+
+        _state.update({
+            "loaded":           True,
+            "processing":       False,
+            "filename":         file.filename,
+            "grade_grid":       grade,
+            "density_grid":     density,
+            "x_coords":         xc,
+            "y_coords":         yc,
+            "z_coords":         zc,
+            "wag_grid":         wag,
+            "tonnes_grid":      tonnes,
+            "gold_grid":        gold,
+            "waste_grid":       waste,
+            "avg_density_grid": avg_den,
+            "load_time_s":      round(elapsed, 2),
+        })
+        return {
+            "ok":          True,
+            "filename":    file.filename,
+            "load_time_s": round(elapsed, 2),
+            "grid_shape":  list(wag.shape),
+        }
+    except Exception as e:
+        _state["processing"] = False
+        log.error("Upload failed: %s", e)
+        raise HTTPException(status_code=422, detail=str(e))
+
+
 @app.post("/api/optimize")
 def optimize(req: OptimizeRequest):
     _require_loaded()
-    stopes, summary = _run_cutoff(req.cutoff_grade, req.z_start, req.pillar_blocks)
+    stopes, summary = _run_cutoff(req.cutoff_grade, req.z_start, req.pillar_blocks, req.economics)
     log.info("cutoff=%.1f z_start=%s pillar=%d → %d stopes in %s ms",
              req.cutoff_grade, summary["z_start_index"], req.pillar_blocks,
              len(stopes), summary["runtime_ms"])
@@ -202,12 +277,39 @@ def export_csv(cutoff: float = 10.0, z_start: int | None = None):
 @app.post("/api/compare")
 def compare(req: CompareRequest):
     _require_loaded()
-    stopes_a, summary_a = _run_cutoff(req.cutoff_a)
-    stopes_b, summary_b = _run_cutoff(req.cutoff_b)
+    stopes_a, summary_a = _run_cutoff(req.cutoff_a, economics=req.economics_a)
+    stopes_b, summary_b = _run_cutoff(req.cutoff_b, economics=req.economics_b)
     return {
         "scenario_a": {"cutoff": req.cutoff_a, "stopes": stopes_a, "summary": summary_a},
         "scenario_b": {"cutoff": req.cutoff_b, "stopes": stopes_b, "summary": summary_b},
     }
+
+
+@app.get("/api/gold-price")
+async def gold_price():
+    """Proxy live gold spot price — avoids browser CORS restrictions."""
+    sources = [
+        # 1. metals-api.com
+        ("https://api.metals.live/v1/spot/gold",
+         lambda d: d[0]["gold"] if isinstance(d, list) and d else d.get("gold")),
+        # 2. exchangerate.host — returns XAU per USD, invert to get USD per oz
+        ("https://api.exchangerate.host/latest?base=USD&symbols=XAU",
+         lambda d: 1 / d["rates"]["XAU"] if d.get("rates", {}).get("XAU") else None),
+        # 3. forex-data-feed.swissquote.com — public JSON
+        ("https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD",
+         lambda d: float(d[0]["spreadProfilePrices"][0]["ask"]) if d else None),
+    ]
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        for url, parse in sources:
+            try:
+                r = await client.get(url)
+                d = r.json()
+                price = parse(d)
+                if price and float(price) > 100:
+                    return {"price": round(float(price), 2), "source": url}
+            except Exception:
+                continue
+    return {"price": 3300, "source": "fallback"}
 
 
 @app.get("/api/blocks")

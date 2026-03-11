@@ -169,6 +169,37 @@ def precompute(grade_grid: np.ndarray, density_grid: np.ndarray):
     return wag_grid, tonnes_grid, gold_grid, waste_grid, avg_density_grid
 
 
+def _compute_nsv(gold_oz: float, total_tonnes: float, econ: dict) -> float:
+    """
+    NSV (Net Smelter Value) per stope in USD, adjusted for dilution and mining recovery.
+
+    Dilution:        waste rock mixed with ore reduces effective gold grade
+                     effective_gold_oz = gold_oz × (1 - dilution) / (1 + dilution × density_ratio)
+                     Simplified: effective_gold_oz = gold_oz × (1 - dilution_factor)
+    Mining recovery: fraction of ore tonnes actually extracted
+                     mined_tonnes = total_tonnes × mining_recovery
+
+    NSV = Revenue - Mining cost - Processing cost - Refining cost - Royalty
+    """
+    recovery        = econ["metallurgical_recovery"]
+    gold_price      = econ["gold_price_usd"]
+    dilution        = econ.get("dilution_factor", 0.15)
+    mine_rec        = econ.get("mining_recovery",  0.90)
+
+    # Apply dilution (reduces effective gold) and mining recovery (reduces mined tonnes/gold)
+    effective_gold_oz = gold_oz * (1.0 - dilution) * mine_rec
+    mined_tonnes      = total_tonnes * mine_rec
+
+    recovered_oz  = effective_gold_oz * recovery
+    gross_revenue = recovered_oz * gold_price
+    royalty       = gross_revenue * econ["royalty_pct"]
+    revenue_net   = gross_revenue - royalty
+    mining_cost   = mined_tonnes * econ["mining_cost_per_t"]
+    proc_cost     = mined_tonnes * econ["processing_cost_per_t"]
+    refining_cost = recovered_oz * econ["refining_cost_per_oz"]
+    return revenue_net - mining_cost - proc_cost - refining_cost
+
+
 def extract_stopes(
     wag_grid:         np.ndarray,
     tonnes_grid:      np.ndarray,
@@ -181,6 +212,7 @@ def extract_stopes(
     cutoff_grade:     float,
     z_start:          int | None = None,
     pillar_blocks:    int = 1,
+    economics:        dict | None = None,
 ) -> tuple[list[dict], int]:
     """
     Extract optimal non-overlapping stopes aligned to discrete Z levels.
@@ -194,6 +226,21 @@ def extract_stopes(
 
     Returns: (stopes list, z_start used)
     """
+    if economics is None:
+        economics = {}
+    econ = {
+        "gold_price_usd":         economics.get("gold_price_usd",        5200.0),
+        "mining_cost_per_t":      economics.get("mining_cost_per_t",       50.0),
+        "processing_cost_per_t":  economics.get("processing_cost_per_t",   18.0),
+        "refining_cost_per_oz":   economics.get("refining_cost_per_oz",    20.0),
+        "metallurgical_recovery": economics.get("metallurgical_recovery",   0.92),
+        "royalty_pct":            economics.get("royalty_pct",              0.03),
+        "dilution_factor":        economics.get("dilution_factor",          0.15),
+        "mining_recovery":        economics.get("mining_recovery",          0.90),
+        "use_nsv_filter":         economics.get("use_nsv_filter",          False),
+    }
+    use_nsv = econ["use_nsv_filter"]
+
     if z_start is None:
         z_start = find_best_z_start(gold_grid, wag_grid, cutoff_grade)
 
@@ -216,6 +263,17 @@ def extract_stopes(
                                   pillar=pillar_blocks)
 
             for xi in selected_xis:
+                tonnes     = float(tonnes_grid      [xi, yi, zi])
+                gold_grams = float(gold_grid        [xi, yi, zi])
+                waste_t    = float(waste_grid       [xi, yi, zi])
+                avg_den    = float(avg_density_grid [xi, yi, zi])
+                gold_oz    = gold_grams / 31.1035
+                nsv        = _compute_nsv(gold_oz, tonnes, econ)
+
+                # NSV filter: skip stopes with negative value when use_nsv_filter=True
+                if use_nsv and nsv <= 0:
+                    continue
+
                 x_min = float(x_coords[xi]               - half)
                 x_max = float(x_coords[xi + STOPE_L - 1] + half)
                 y_min = float(y_coords[yi]               - half)
@@ -223,11 +281,7 @@ def extract_stopes(
                 z_min = float(z_coords[zi]               - half)
                 z_max = float(z_coords[zi + STOPE_H - 1] + half)
 
-                tonnes     = float(tonnes_grid      [xi, yi, zi])
-                gold_grams = float(gold_grid        [xi, yi, zi])
-                waste_t    = float(waste_grid       [xi, yi, zi])
-                avg_den    = float(avg_density_grid [xi, yi, zi])
-                ore_tonnes = tonnes - waste_t
+                ore_tonnes   = tonnes - waste_t
                 dilution_pct = (waste_t / tonnes * 100.0) if tonnes > 0 else 0.0
 
                 k += 1
@@ -243,7 +297,8 @@ def extract_stopes(
                     "dilution_pct":  round(dilution_pct, 2),
                     "avg_density":   round(avg_den,      4),
                     "gold_grams":    round(gold_grams,   2),
-                    "gold_oz":       round(gold_grams / 31.1035, 2),
+                    "gold_oz":       round(gold_oz,      2),
+                    "nsv_usd":       round(nsv,          0),
                     "avg_grade":     round(float(wag_grid[xi, yi, zi]), 4),
                     "cutoff_used":   float(cutoff_grade),
                     "level_z":       round(z_min, 1),

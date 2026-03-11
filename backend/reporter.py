@@ -22,6 +22,7 @@ def generate_summary(stopes: list[dict], z_start: int = 0) -> dict:
     total_gold_grams    = sum(s["gold_grams"]   for s in stopes)
     total_gold_oz       = sum(s["gold_oz"]      for s in stopes)
     total_volume        = sum(s["volume"]       for s in stopes)
+    total_nsv_usd       = sum(s.get("nsv_usd", 0) for s in stopes)
 
     avg_grade = total_gold_grams / total_tonnes if total_tonnes > 0 else 0.0
     max_grade = max(s["avg_grade"] for s in stopes)
@@ -36,6 +37,7 @@ def generate_summary(stopes: list[dict], z_start: int = 0) -> dict:
         "total_volume_m3":    round(total_volume,       0),
         "total_gold_grams":   round(total_gold_grams,   0),
         "total_gold_oz":      round(total_gold_oz,      2),
+        "total_nsv_usd":      round(total_nsv_usd,      0),
         "avg_grade_gt":       round(avg_grade,          4),
         "max_grade_gt":       round(max_grade,          4),
         "cutoff_grade_used":  stopes[0]["cutoff_used"],
