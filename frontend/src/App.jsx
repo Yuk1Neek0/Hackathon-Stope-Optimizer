@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import ParameterPanel  from './components/ParameterPanel.jsx'
 import StopViewer3D    from './components/StopViewer3D.jsx'
 import ReportTable     from './components/ReportTable.jsx'
@@ -18,13 +18,16 @@ const Logo = () => (
 
 const TABS = ['3D View', 'Report Table', 'Compare Scenarios']
 
+const GOLD_FALLBACK_USD = 3200  // fallback if API unreachable
+
 export default function App() {
-  const [tab,     setTab]     = useState(0)
-  const [stopes,  setStopes]  = useState(null)
-  const [summary, setSummary] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [status,  setStatus]  = useState('loading')  // 'loading' | 'ready' | 'error'
-  const [loadTime, setLoadTime] = useState(null)
+  const [tab,       setTab]       = useState(0)
+  const [stopes,    setStopes]    = useState(null)
+  const [summary,   setSummary]   = useState(null)
+  const [loading,   setLoading]   = useState(false)
+  const [status,    setStatus]    = useState('loading')  // 'loading' | 'ready' | 'error'
+  const [loadTime,  setLoadTime]  = useState(null)
+  const [goldPrice, setGoldPrice] = useState(GOLD_FALLBACK_USD)
 
   // Poll /api/status until model is loaded
   useEffect(() => {
@@ -51,13 +54,34 @@ export default function App() {
     return () => clearInterval(timer)
   }, [])
 
-  const handleRun = async (cutoff) => {
+  // Fetch live gold spot price (USD/oz) — refresh every 5 minutes
+  useEffect(() => {
+    const fetchGold = async () => {
+      try {
+        const res  = await fetch('https://api.metals.live/v1/spot/gold')
+        const data = await res.json()
+        const price = data?.[0]?.gold ?? data?.gold
+        if (price && price > 0) {
+          setGoldPrice(price)
+        }
+      } catch {
+        // keep fallback
+      }
+    }
+    fetchGold()
+    const timer = setInterval(fetchGold, 5 * 60 * 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const handleRun = async (cutoff, pillarBlocks = 1, zStart = null) => {
     setLoading(true)
     try {
+      const body = { cutoff_grade: cutoff, pillar_blocks: pillarBlocks }
+      if (zStart !== null) body.z_start = zStart
       const res  = await fetch('/api/optimize', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ cutoff_grade: cutoff }),
+        body:    JSON.stringify(body),
       })
       const data = await res.json()
       setStopes(data.stopes)
@@ -70,7 +94,7 @@ export default function App() {
     }
   }
 
-  const handleDownloadDXF = async (cutoff) => {
+  const handleDownloadDXF = () => {
     const cutoffVal = summary?.cutoff_grade_used ?? 10.0
     window.open(`/api/export/dxf?cutoff=${cutoffVal}`, '_blank')
   }
@@ -92,6 +116,24 @@ export default function App() {
           </div>
         </div>
         <div className="topbar-spacer" />
+
+        {/* Live gold price + NSV */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ fontSize: '0.75rem', lineHeight: 1.3, textAlign: 'right' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.65rem' }}>Au spot</div>
+            <div style={{ color: 'var(--primary)', fontFamily: 'var(--mono)', fontWeight: 600 }}>
+              ${goldPrice.toLocaleString(undefined, { maximumFractionDigits: 0 })}/oz
+            </div>
+          </div>
+          {summary && summary.total_gold_oz > 0 && (
+            <div style={{ fontSize: '0.75rem', lineHeight: 1.3, textAlign: 'right', borderLeft: '1px solid var(--border)', paddingLeft: 12 }}>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.65rem' }}>Total NSV</div>
+              <div style={{ color: 'var(--accent)', fontFamily: 'var(--mono)', fontWeight: 600 }}>
+                ${(summary.total_gold_oz * goldPrice / 1e6).toFixed(1)}M
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Download buttons (shown after a run) */}
         {stopes && stopes.length > 0 && (
@@ -121,6 +163,7 @@ export default function App() {
             loading={loading || status === 'loading'}
             summary={summary}
             loadTime={loadTime}
+            goldPrice={goldPrice}
           />
         </aside>
 

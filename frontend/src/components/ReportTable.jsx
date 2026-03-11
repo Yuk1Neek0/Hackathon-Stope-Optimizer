@@ -1,18 +1,21 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 
 const COLUMNS = [
-  { key: 'stope_id',   label: 'Stope ID',    fmt: v => v,                      align: 'left'  },
-  { key: 'avg_grade',  label: 'Grade (g/t)',  fmt: v => v.toFixed(2),           align: 'right' },
-  { key: 'tonnes',     label: 'Tonnes',       fmt: v => v.toLocaleString(),      align: 'right' },
-  { key: 'gold_grams', label: 'Gold (g)',     fmt: v => v.toLocaleString(undefined, { maximumFractionDigits: 0 }), align: 'right' },
-  { key: 'gold_oz',    label: 'Gold (oz)',    fmt: v => v.toLocaleString(undefined, { maximumFractionDigits: 0 }), align: 'right' },
-  { key: 'volume',     label: 'Volume (m³)',  fmt: v => v.toLocaleString(),      align: 'right' },
-  { key: 'x_min',      label: 'X min',        fmt: v => v.toFixed(1),            align: 'right' },
-  { key: 'x_max',      label: 'X max',        fmt: v => v.toFixed(1),            align: 'right' },
-  { key: 'y_min',      label: 'Y min',        fmt: v => v.toFixed(1),            align: 'right' },
-  { key: 'y_max',      label: 'Y max',        fmt: v => v.toFixed(1),            align: 'right' },
-  { key: 'z_min',      label: 'Z min',        fmt: v => v.toFixed(1),            align: 'right' },
-  { key: 'z_max',      label: 'Z max',        fmt: v => v.toFixed(1),            align: 'right' },
+  { key: 'stope_id',    label: 'Stope ID',     fmt: v => v,                      align: 'left'  },
+  { key: 'avg_grade',   label: 'Grade (g/t)',   fmt: v => v?.toFixed(2) ?? '—',   align: 'right' },
+  { key: 'avg_density', label: 'Density (t/m³)',fmt: v => v?.toFixed(3) ?? '—',   align: 'right' },
+  { key: 'tonnes',      label: 'Tonnes',        fmt: v => v?.toLocaleString() ?? '—', align: 'right' },
+  { key: 'ore_tonnes',  label: 'Ore Tonnes',    fmt: v => v?.toLocaleString() ?? '—', align: 'right' },
+  { key: 'dilution_pct',label: 'Dilution %',    fmt: v => v != null ? v.toFixed(1) + '%' : '—', align: 'right' },
+  { key: 'gold_grams',  label: 'Gold (g)',      fmt: v => v.toLocaleString(undefined, { maximumFractionDigits: 0 }), align: 'right' },
+  { key: 'gold_oz',     label: 'Gold (oz)',     fmt: v => v.toLocaleString(undefined, { maximumFractionDigits: 0 }), align: 'right' },
+  { key: 'volume',      label: 'Volume (m³)',   fmt: v => v.toLocaleString(),     align: 'right' },
+  { key: 'x_min',       label: 'X min',         fmt: v => v.toFixed(1),           align: 'right' },
+  { key: 'x_max',       label: 'X max',         fmt: v => v.toFixed(1),           align: 'right' },
+  { key: 'y_min',       label: 'Y min',         fmt: v => v.toFixed(1),           align: 'right' },
+  { key: 'y_max',       label: 'Y max',         fmt: v => v.toFixed(1),           align: 'right' },
+  { key: 'z_min',       label: 'Z min',         fmt: v => v.toFixed(1),           align: 'right' },
+  { key: 'z_max',       label: 'Z max',         fmt: v => v.toFixed(1),           align: 'right' },
 ]
 
 export default function ReportTable({ stopes, summary }) {

@@ -2,15 +2,24 @@
 optimizer.py — 3D sliding window stope optimizer.
 
 Fixed stope dimensions (Part 1 — DO NOT CHANGE):
-  Length    20m → 4 blocks  (X / Easting direction)
-  Height    30m → 6 blocks  (Y / Northing direction)
-  Thickness  5m → 1 block   (Z / Elevation direction)
+  Length    20m → 4 blocks  (X / Easting  direction)
+  Thickness  5m → 1 block   (Y / Northing direction)
+  Height    30m → 6 blocks  (Z / Elevation — VERTICAL)
 
-Algorithm:
-  1. Pre-compute WAG (weighted average grade) at every valid stope position
-     using prefix-sum technique — O(n), runs in <1 second at startup.
-  2. For a new cutoff grade (Part 2 live challenge): just filter WAG grid —
-     takes milliseconds.
+MANDATORY constraint (from judging rules):
+  All stopes on the same mining level MUST share the same bottom Z elevation.
+  Staggered Z offsets are penalised.
+
+  Implementation:
+    - Discrete Z levels: z_start, z_start+6, z_start+12, ...
+    - "Teams may choose any starting elevation" → we try all 6 possible
+      starting offsets (0–5 blocks) and keep the one that maximises gold.
+
+Selection algorithm: exact 1D DP per (level, Y-strip)
+  Since STOPE_T = 1 block in Y, stopes at different Y positions never
+  overlap.  Each Y-strip is therefore independent, and the optimal
+  non-overlapping selection along X is solvable exactly with DP in O(nx).
+  This is OPTIMAL (not just greedy) and still runs in milliseconds.
 
 WAG formula (from Technical Notes):
   WAG = Σ(tonnes_i × grade_i) / Σ(tonnes_i)
@@ -20,16 +29,16 @@ WAG formula (from Technical Notes):
 import numpy as np
 from parser import CELL_SIZE, VOL_PER_BLOCK
 
-# Fixed stope geometry
-STOPE_LENGTH_M    = 20   # X direction
-STOPE_HEIGHT_M    = 30   # Y direction
-STOPE_THICKNESS_M = 5    # Z direction
+# Fixed stope geometry — CORRECTED axis mapping
+STOPE_LENGTH_M    = 20   # X direction (Easting)
+STOPE_THICKNESS_M =  5   # Y direction (Northing) — narrow dimension
+STOPE_HEIGHT_M    = 30   # Z direction (Elevation) — HEIGHT IS VERTICAL
 
-STOPE_L = STOPE_LENGTH_M    // CELL_SIZE  # 4 blocks
-STOPE_H = STOPE_HEIGHT_M    // CELL_SIZE  # 6 blocks
-STOPE_T = STOPE_THICKNESS_M // CELL_SIZE  # 1 block
+STOPE_L = STOPE_LENGTH_M    // CELL_SIZE   # 4 blocks in X
+STOPE_T = STOPE_THICKNESS_M // CELL_SIZE   # 1 block  in Y
+STOPE_H = STOPE_HEIGHT_M    // CELL_SIZE   # 6 blocks in Z
 
-STOPE_VOLUME = STOPE_LENGTH_M * STOPE_HEIGHT_M * STOPE_THICKNESS_M  # 3000 m³
+STOPE_VOLUME = STOPE_LENGTH_M * STOPE_THICKNESS_M * STOPE_HEIGHT_M  # 3000 m³
 
 
 # ---------------------------------------------------------------------------
@@ -38,24 +47,92 @@ STOPE_VOLUME = STOPE_LENGTH_M * STOPE_HEIGHT_M * STOPE_THICKNESS_M  # 3000 m³
 
 def _sliding_sum(arr: np.ndarray, wx: int, wy: int, wz: int) -> np.ndarray:
     """
-    Compute sliding window sum of `arr` with window (wx, wy, wz) using
-    prefix sums.  Returns array of shape
-      (nx-wx+1, ny-wy+1, nz-wz+1).
-    Complexity: O(nx·ny·nz) — much faster than nested loops.
+    Compute sliding window sum with window (wx, wy, wz) using prefix sums.
+    Returns shape (nx-wx+1, ny-wy+1, nz-wz+1).  O(n) complexity.
     """
-    # Axis 0
     cs = np.cumsum(arr, axis=0)
     cs = np.concatenate([np.zeros((1, arr.shape[1], arr.shape[2]), dtype=arr.dtype), cs], axis=0)
     s  = cs[wx:] - cs[:-wx]
-    # Axis 1
     cs = np.cumsum(s, axis=1)
     cs = np.concatenate([np.zeros((s.shape[0], 1, s.shape[2]), dtype=arr.dtype), cs], axis=1)
     s  = cs[:, wy:] - cs[:, :-wy]
-    # Axis 2
     cs = np.cumsum(s, axis=2)
     cs = np.concatenate([np.zeros((s.shape[0], s.shape[1], 1), dtype=arr.dtype), cs], axis=2)
     s  = cs[:, :, wz:] - cs[:, :, :-wz]
     return s
+
+
+def _dp_1d(wag_row: np.ndarray, gold_row: np.ndarray,
+           cutoff: float, L: int, pillar: int = 1) -> list[int]:
+    """
+    Optimal 1D selection of non-overlapping windows of fixed length L
+    with minimum pillar width between adjacent stopes.
+
+    Gap between any two selected positions must be >= L + pillar blocks.
+    Default pillar = 1 block (5 m minimum pillar width).
+
+    DP recurrence (step = L + pillar):
+      dp[i] = max gold achievable from positions 0..i-1
+      dp[i] = max(dp[i-1],                                   # skip i-1
+                  dp[max(0, i-(L+pillar))] + gold[i-1])      # take i-1
+      (take only when wag[i-1] >= cutoff)
+
+    Returns sorted list of selected xi indices.
+    """
+    step = L + pillar
+    n = len(wag_row)
+    dp = np.zeros(n + 1, dtype=np.float64)
+
+    for i in range(1, n + 1):
+        xi = i - 1
+        skip_val = dp[i - 1]
+        take_val = 0.0
+        if wag_row[xi] >= cutoff:
+            prev = max(0, i - step)
+            take_val = dp[prev] + gold_row[xi]
+        dp[i] = skip_val if skip_val >= take_val else take_val
+
+    # Backtrack to recover selected positions
+    selected = []
+    i = n
+    while i > 0:
+        xi = i - 1
+        if (wag_row[xi] >= cutoff and
+                dp[i] == dp[max(0, i - step)] + gold_row[xi]):
+            selected.append(xi)
+            i = max(0, i - step)
+        else:
+            i -= 1
+
+    return selected[::-1]
+
+
+def _total_gold_for_start(gold_grid: np.ndarray, wag_grid: np.ndarray,
+                           cutoff: float, z_start: int) -> float:
+    """Quick estimate: sum of all gold at level Z positions for this start offset."""
+    nz_w = wag_grid.shape[2]
+    total = 0.0
+    for zi in range(z_start, nz_w, STOPE_H):
+        mask  = wag_grid[:, :, zi] >= cutoff
+        total += gold_grid[:, :, zi][mask].sum()
+    return total
+
+
+def find_best_z_start(gold_grid: np.ndarray, wag_grid: np.ndarray,
+                       cutoff: float) -> int:
+    """
+    Try all STOPE_H (6) possible starting Z offsets.
+    Return the one that maximises total gold captured at this cutoff.
+    Teams may choose any starting elevation — we pick the best.
+    """
+    best_gold  = -1.0
+    best_start = 0
+    for start in range(STOPE_H):
+        g = _total_gold_for_start(gold_grid, wag_grid, cutoff, start)
+        if g > best_gold:
+            best_gold  = g
+            best_start = start
+    return best_start
 
 
 # ---------------------------------------------------------------------------
@@ -64,65 +141,112 @@ def _sliding_sum(arr: np.ndarray, wx: int, wy: int, wz: int) -> np.ndarray:
 
 def precompute(grade_grid: np.ndarray, density_grid: np.ndarray):
     """
-    Called ONCE at startup.  Pre-computes stope-level metrics for every
+    Called ONCE at startup.  Pre-computes stope-level metrics at every
     valid window position.
 
-    Returns: (wag_grid, tonnes_grid, gold_grid)
-      All three have shape (NX-L+1, NY-H+1, NZ-T+1).
+    Window: (STOPE_L, STOPE_T, STOPE_H) = (4 blocks X, 1 block Y, 6 blocks Z)
+    Returns: (wag_grid, tonnes_grid, gold_grid, waste_grid, avg_density_grid)
+      Shape: (nx-L+1, ny-T+1, nz-H+1) = (103, 170, 89)
     """
-    gd = (grade_grid   * density_grid).astype(np.float64)
-    d  =  density_grid                 .astype(np.float64)
+    gd = (grade_grid * density_grid).astype(np.float64)
+    d  =  density_grid               .astype(np.float64)
 
-    sum_gd = _sliding_sum(gd, STOPE_L, STOPE_H, STOPE_T)
-    sum_d  = _sliding_sum(d,  STOPE_L, STOPE_H, STOPE_T)
+    # Window order: (X=STOPE_L, Y=STOPE_T, Z=STOPE_H)
+    sum_gd = _sliding_sum(gd, STOPE_L, STOPE_T, STOPE_H)
+    sum_d  = _sliding_sum(d,  STOPE_L, STOPE_T, STOPE_H)
 
-    wag_grid    = np.where(sum_d > 0, sum_gd / sum_d, 0.0)
-    tonnes_grid = sum_d  * VOL_PER_BLOCK        # tonnes at each position
-    gold_grid   = sum_gd * VOL_PER_BLOCK        # grams Au at each position
+    n_blocks = STOPE_L * STOPE_T * STOPE_H   # 24 blocks per stope
+    wag_grid         = np.where(sum_d > 0, sum_gd / sum_d, 0.0)
+    tonnes_grid      = sum_d  * VOL_PER_BLOCK   # total tonnes per window
+    gold_grid        = sum_gd * VOL_PER_BLOCK   # total gold grams per window
+    avg_density_grid = sum_d / n_blocks         # avg density (t/m³) per window
 
-    return wag_grid, tonnes_grid, gold_grid
+    # Waste: enclosed missing/zero-grade material
+    waste_d  = np.where(grade_grid <= 0, density_grid, 0.0).astype(np.float64)
+    sum_wd   = _sliding_sum(waste_d, STOPE_L, STOPE_T, STOPE_H)
+    waste_grid = sum_wd * VOL_PER_BLOCK
+
+    return wag_grid, tonnes_grid, gold_grid, waste_grid, avg_density_grid
 
 
 def extract_stopes(
-    wag_grid:    np.ndarray,
-    tonnes_grid: np.ndarray,
-    gold_grid:   np.ndarray,
-    x_coords:    np.ndarray,
-    y_coords:    np.ndarray,
-    z_coords:    np.ndarray,
-    cutoff_grade: float,
-) -> list[dict]:
+    wag_grid:         np.ndarray,
+    tonnes_grid:      np.ndarray,
+    gold_grid:        np.ndarray,
+    waste_grid:       np.ndarray,
+    avg_density_grid: np.ndarray,
+    x_coords:         np.ndarray,
+    y_coords:         np.ndarray,
+    z_coords:         np.ndarray,
+    cutoff_grade:     float,
+    z_start:          int | None = None,
+    pillar_blocks:    int = 1,
+) -> tuple[list[dict], int]:
     """
-    Filter pre-computed grids by cutoff and convert to stope dicts.
-    This is the FAST step called during the live Part 2 challenge.
-    """
-    positions = np.argwhere(wag_grid >= cutoff_grade)
+    Extract optimal non-overlapping stopes aligned to discrete Z levels.
 
-    stopes = []
+    - z_start: starting Z index offset (0–5).  If None, auto-selects the
+      offset that maximises gold at this cutoff (Part 2 support).
+    - pillar_blocks: minimum gap (in blocks) between adjacent stopes in X.
+      Default = 1 block = 5 m pillar width (spec requirement).
+    - Uses exact 1D DP per Y-strip per level → globally optimal per strip.
+    - All stopes on the same level share the same bottom Z elevation. ✓
+
+    Returns: (stopes list, z_start used)
+    """
+    if z_start is None:
+        z_start = find_best_z_start(gold_grid, wag_grid, cutoff_grade)
+
+    nz_w = wag_grid.shape[2]
     half = CELL_SIZE / 2.0
+    stopes = []
+    k = 0
 
-    for k, (xi, yi, zi) in enumerate(positions):
-        x_min = float(x_coords[xi]               - half)
-        x_max = float(x_coords[xi + STOPE_L - 1] + half)
-        y_min = float(y_coords[yi]               - half)
-        y_max = float(y_coords[yi + STOPE_H - 1] + half)
-        z_min = float(z_coords[zi]               - half)
-        z_max = float(z_coords[zi + STOPE_T - 1] + half)
+    # Iterate over discrete mining levels
+    for zi in range(z_start, nz_w, STOPE_H):
+        if zi >= nz_w:
+            break
 
-        tonnes     = float(tonnes_grid[xi, yi, zi])
-        gold_grams = float(gold_grid  [xi, yi, zi])
+        # Within this level, iterate over Y strips (each is independent)
+        for yi in range(wag_grid.shape[1]):
+            wag_row  = wag_grid [:, yi, zi]
+            gold_row = gold_grid[:, yi, zi]
 
-        stopes.append({
-            "stope_id":    f"Stope_{k + 1:04d}",
-            "x_min": x_min, "x_max": x_max,
-            "y_min": y_min, "y_max": y_max,
-            "z_min": z_min, "z_max": z_max,
-            "volume":      float(STOPE_VOLUME),
-            "tonnes":      round(tonnes,     2),
-            "gold_grams":  round(gold_grams, 2),
-            "gold_oz":     round(gold_grams / 31.1035, 2),
-            "avg_grade":   round(float(wag_grid[xi, yi, zi]), 4),
-            "cutoff_used": float(cutoff_grade),
-        })
+            selected_xis = _dp_1d(wag_row, gold_row, cutoff_grade, STOPE_L,
+                                  pillar=pillar_blocks)
 
-    return stopes
+            for xi in selected_xis:
+                x_min = float(x_coords[xi]               - half)
+                x_max = float(x_coords[xi + STOPE_L - 1] + half)
+                y_min = float(y_coords[yi]               - half)
+                y_max = float(y_coords[yi + STOPE_T - 1] + half)
+                z_min = float(z_coords[zi]               - half)
+                z_max = float(z_coords[zi + STOPE_H - 1] + half)
+
+                tonnes     = float(tonnes_grid      [xi, yi, zi])
+                gold_grams = float(gold_grid        [xi, yi, zi])
+                waste_t    = float(waste_grid       [xi, yi, zi])
+                avg_den    = float(avg_density_grid [xi, yi, zi])
+                ore_tonnes = tonnes - waste_t
+                dilution_pct = (waste_t / tonnes * 100.0) if tonnes > 0 else 0.0
+
+                k += 1
+                stopes.append({
+                    "stope_id":    f"Stope_{k:04d}",
+                    "x_min": x_min, "x_max": x_max,
+                    "y_min": y_min, "y_max": y_max,
+                    "z_min": z_min, "z_max": z_max,
+                    "volume":        float(STOPE_VOLUME),
+                    "tonnes":        round(tonnes,       2),
+                    "ore_tonnes":    round(ore_tonnes,   2),
+                    "waste_tonnes":  round(waste_t,      2),
+                    "dilution_pct":  round(dilution_pct, 2),
+                    "avg_density":   round(avg_den,      4),
+                    "gold_grams":    round(gold_grams,   2),
+                    "gold_oz":       round(gold_grams / 31.1035, 2),
+                    "avg_grade":     round(float(wag_grid[xi, yi, zi]), 4),
+                    "cutoff_used":   float(cutoff_grade),
+                    "level_z":       round(z_min, 1),
+                })
+
+    return stopes, z_start
