@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 
-const DEFAULT_CUTOFF = 3.0   // typical underground Au cutoff 2–4 g/t
+const DEFAULT_CUTOFF = 10.0  // mandatory Part 1 cutoff grade
 
 const PILLAR_OPTIONS = [
   { value: 0, label: 'None (0 m)'   },
@@ -123,8 +123,8 @@ export default function ParameterPanel({ onRun, loading, summary, loadTime, gold
         <div className="card-title">Fixed Stope Geometry</div>
         <div className="dim-info">
           Length (X)    20 m  →  4 blocks<br />
-          Height (Y)    30 m  →  6 blocks<br />
-          Thickness (Z)  5 m  →  1 block<br />
+          Thickness (Y)  5 m  →  1 block<br />
+          Height (Z)    30 m  →  6 blocks<br />
           Volume      3 000 m³
         </div>
       </div>
@@ -144,7 +144,7 @@ export default function ParameterPanel({ onRun, loading, summary, loadTime, gold
             </label>
             <div className="range-row">
               <input
-                type="range" min={0.5} max={8} step={0.5}
+                type="range" min={0.5} max={20} step={0.5}
                 value={cutoff}
                 onChange={e => setCutoff(parseFloat(e.target.value))}
                 style={{ flex: 1 }}

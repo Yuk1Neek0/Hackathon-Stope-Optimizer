@@ -120,7 +120,7 @@ class EconomicParams(BaseModel):
     use_nsv_filter:         bool  = Field(default=False,                  description="Filter by NSV>0 (profit-based) instead of WAG>=cutoff")
 
 class OptimizeRequest(BaseModel):
-    cutoff_grade:  float        = Field(default=3.0, ge=0.0,  description="WAG cutoff grade g/t Au (typical underground: 2–4 g/t)")
+    cutoff_grade:  float        = Field(default=10.0, ge=0.0, description="WAG cutoff grade g/t Au (Part 1 mandatory: 10 g/t)")
     z_start:       int | None   = Field(default=None, ge=0, le=5,
                                         description="Z level offset 0-5. None = auto-select best.")
     pillar_blocks: int          = Field(default=1, ge=0, le=4,
