@@ -1,36 +1,23 @@
-# Node modules
-node_modules/
-frontend/node_modules/
-
-# Python cache
+# Python
 __pycache__/
 *.py[cod]
 *.pyo
-*.pyd
-*.pyc
-.Python
-
-# Virtual environments
+.venv/
 venv/
 env/
-.env
-.venv
 
-# Build outputs
+# Node
+frontend/node_modules/
 frontend/dist/
-frontend/build/
+frontend/.vite/
 
-# OS files
+# Data files (large CSV — users supply their own)
+data/*.csv
+
+# OS
 .DS_Store
 Thumbs.db
 
-# Editor
+# IDE
 .vscode/
 .idea/
-
-# Logs
-*.log
-npm-debug.log*
-
-# Lock files (optional — keep if you want reproducible installs)
-# package-lock.json

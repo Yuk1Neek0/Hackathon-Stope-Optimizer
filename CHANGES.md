@@ -1,5 +1,62 @@
 # OreVista — Session Changes
 
+## Session 3 — 2026-03-11
+
+### 3D Viewer: Replaced Plotly with React Three Fiber (Three.js)
+
+- Replaced `react-plotly.js` mesh3d chart with a full Three.js scene via `@react-three/fiber` and `@react-three/drei`
+- Stopes rendered as instanced meshes (`InstancedMesh`) for high performance — handles 1,000+ stopes at 60fps
+- Grade-based color mapping: green (low) → yellow (mid) → red (high grade), normalized to dataset range
+- Click detection via Three.js raycasting — accurate and never confused by drag/rotate gestures
+- Orbit controls (left drag: rotate, right drag: pan, scroll: zoom) from `@react-three/drei`
+- Animated camera fly-in on first load
+- Ore body scatter plot (in "Ore Body" / "Both" modes) retained as Plotly scatter3d overlay
+- Hover tooltip shows stope ID and head grade on cursor
+- Color scale legend retained in bottom-right corner
+- Fixed: stale closure bug where first-time stopes were not clickable in Plotly
+- Fixed: close button on stope detail modal intermittently blocked by Plotly capture-phase event listeners
+
+### Professional Output Format
+
+- Renamed "WAG" to "Head Grade" throughout UI and backend (industry standard terminology)
+- Added centroid world coordinates: Easting, Northing, RL (Reduced Level)
+- Added per-stope fields: `contained_oz`, `recovered_oz`, `nsr_per_t`, `level_name`
+- Added economic breakdown per stope: gross revenue, royalty, mining/processing/refining/G&A/sustaining costs
+- Summary bar now shows: Head Grade, Dilution %, Contained Au (koz), Recovered Au (koz), Ore Mined (Mt), Avg NSR $/t, Total NSR $M
+
+### Stope Detail Modal
+
+- Click any stope (in 3D view or report table row) to open a floating detail panel
+- Sections: World Coordinates, Stope Geometry (isometric SVG schematic), Tonnage Breakdown, Grade & Metal Recovery Chain, Economic Waterfall, Fleet Rankings
+- Economic waterfall: canvas-drawn horizontal bar chart showing Gross Revenue → deductions → Net NSR
+- Fleet Rankings: percentile bars for Head Grade, Total NSR, Contained Au vs all stopes in current run
+- Tier classification: Tier 1 (NSR ≥ $5M), Tier 2 ($1–5M), Tier 3 (<$1M)
+- Rendered via React Portal to `document.body` to avoid Plotly DOM event interception
+
+### Sidebar Redesign — WAG Mode / NSV Filter
+
+- Toggle between WAG (cutoff grade) and NSV Filter modes with segmented pill control
+- WAG mode: amber-tinted panel with cutoff grade slider
+- NSV Filter mode: green-tinted panel with dual-handle drag slider for min/max NSV range ($M)
+- Economic Parameters (costs, recovery factors) moved to shared section visible in both modes
+- Implied Cutoff Grades (Lane's Theory) box always visible: Breakeven, Incremental, Marginal
+
+### Report Table Upgrades
+
+- Column group headers with color coding: coordinates (blue), geometry (purple), tonnage (amber), grade (green), metal (amber), NSR (green)
+- Toggle buttons to show/hide column groups; geometry hidden by default
+- Summary strip: total stopes, ore Mt, head grade, dilution %, contained koz, recovered koz, avg NSR $/t, total NSR $M
+- Click any row to open stope detail modal
+
+### Backend Updates (`optimizer.py`, `reporter.py`, `main.py`)
+
+- `nsv_min_usd` / `nsv_max_usd` parameters added to `EconomicParams`
+- NSV filter: exclude stopes outside [nsv_min, nsv_max] range (0 = no limit)
+- Each stope dict now includes centroid coordinates, level name, geometry dims, economic breakdown
+- Summary report includes `total_recovered_oz`, `avg_nsr_per_t`, `overall_dilution_pct`
+
+
+
 ## Live Gold Price
 
 - Replaced direct browser API calls (blocked by CORS/SSL) with a backend proxy endpoint `GET /api/gold-price`
