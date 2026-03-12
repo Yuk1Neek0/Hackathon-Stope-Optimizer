@@ -1,263 +1,311 @@
 # OreVista — Technical Notes
 
-## 1. Parallel Optimization with `ThreadPoolExecutor`
+## 1. Optimization Pipeline Overview
 
-### Why threading works here
+The stope optimizer runs four sequential stages. All computationally heavy work is implemented in Rust (compiled via PyO3/maturin) and parallelised with Rayon. A Python/NumPy fallback is still available for comparison.
 
-Python has a Global Interpreter Lock (GIL) that normally prevents true parallel execution of Python bytecode across threads. However, **NumPy releases the GIL** during its internal C-level array operations (`cumsum`, array indexing, arithmetic). This means threads running NumPy code execute truly in parallel on multiple CPU cores — no GIL contention.
-
-Our optimizer is almost entirely NumPy operations, so `ThreadPoolExecutor` gives real multi-core speedup without the overhead of `multiprocessing` (which would require pickling large arrays across process boundaries).
-
-### Shared thread pool
-
-```python
-# optimizer.py
-import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
-
-_POOL = ThreadPoolExecutor(max_workers=os.cpu_count() or 4)
 ```
-
-A single pool is created at module import time and shared across all requests. This avoids the latency of spawning threads on every API call. On the hackathon machine (20 CPUs), `max_workers=20`.
+Block model CSV
+      │
+      ▼
+[Stage 1] precompute_rs        — sliding window sums → WAG / tonnes / gold / waste grids
+      │
+      ▼
+[Stage 2] find_best_z_start_rs — 6-way parallel gold estimation → optimal Z offset
+      │
+      ▼
+[Stage 3] optimize_all_rs      — fused DP selection + metrics + JSON (single Rayon pass)
+      │
+      ▼
+JSON response to browser
+```
 
 ---
 
-### Parallelisation point 1: `precompute()` — sliding window sums
+## 2. Stage 1 — Grid Precomputation (`precompute_rs`)
 
-The `precompute` step builds stope-level WAG, tonnes, gold, and waste grids by applying a 4×1×6 sliding window sum over the block model. Three independent arrays need the same operation:
+### What it computes
 
-| Array | Purpose |
-|---|---|
-| `gd = grade × density` | numerator for WAG |
-| `d = density` | denominator for WAG + tonnes |
-| `waste_d = density where grade=0` | waste tonnes |
+The optimizer needs four derived grids in "stope space" (one value per possible stope position):
 
-**Before (serial):**
-```python
-sum_gd = _sliding_sum(gd, STOPE_L, STOPE_T, STOPE_H)   # sequential
-sum_d  = _sliding_sum(d,  STOPE_L, STOPE_T, STOPE_H)
-sum_wd = _sliding_sum(waste_d, STOPE_L, STOPE_T, STOPE_H)
-```
-
-**After (parallel):**
-```python
-futures = {
-    _POOL.submit(_sliding_sum, gd,      STOPE_L, STOPE_T, STOPE_H): "gd",
-    _POOL.submit(_sliding_sum, d,       STOPE_L, STOPE_T, STOPE_H): "d",
-    _POOL.submit(_sliding_sum, waste_d, STOPE_L, STOPE_T, STOPE_H): "wd",
-}
-results = {}
-for fut in as_completed(futures):
-    results[futures[fut]] = fut.result()
-sum_gd, sum_d, sum_wd = results["gd"], results["d"], results["wd"]
-```
-
-All three `cumsum` chains run simultaneously. Speedup ≈ 3× on this step.
-
----
-
-### Parallelisation point 2: `find_best_z_start()` — Z-offset search
-
-The hackathon rules require all stopes on the same mining level to share the same bottom Z elevation. We try all 6 possible starting offsets (0–5 blocks = 0–25 m) and pick the one that captures the most gold.
-
-**Before (serial):**
-```python
-for start in range(STOPE_H):   # STOPE_H = 6
-    g = _total_gold_for_start(gold_grid, wag_grid, cutoff, start)
-    if g > best_gold:
-        best_gold, best_start = g, start
-```
-
-**After (parallel):**
-```python
-futures = {
-    _POOL.submit(_total_gold_for_start, gold_grid, wag_grid, cutoff, start): start
-    for start in range(STOPE_H)
-}
-best_gold, best_start = -1.0, 0
-for fut in as_completed(futures):
-    start = futures[fut]
-    g = fut.result()
-    if g > best_gold:
-        best_gold, best_start = g, start
-```
-
-All 6 trials run simultaneously. On large grids, each trial iterates over millions of array elements — meaningful parallelism.
-
----
-
-### Parallelisation point 3: `extract_stopes()` — DP per strip (biggest win)
-
-This is the core loop. After fixing the Z level, the algorithm runs an **exact 1D dynamic programming** pass along the X axis for every (Z-level × Y-strip) combination. Each strip is completely independent of all others — a textbook embarrassingly parallel problem.
-
-**Structure of the work:**
-
-```
-For each Z level (z_start, z_start+6, z_start+12, ...):   ← ~33 levels for large model
-  For each Y strip (0, 1, 2, ..., NY-1):                   ← 60 strips
-    Run _dp_1d() on the X row → list of selected stope positions
-```
-
-Total jobs for the large model: 33 levels × 60 strips = **1,980 independent tasks**.
-
-**Before (serial nested loops):**
-```python
-for zi in range(z_start, nz_w, STOPE_H):
-    for yi in range(wag_grid.shape[1]):
-        selected_xis = _dp_1d(wag_row, gold_row, cutoff_grade, STOPE_L, pillar=pillar_blocks)
-        # ... build stope dict for each xi
-```
-
-**After (parallel worker tasks):**
-```python
-def _process_strip(zi, yi) -> list[dict]:
-    # Run DP on this strip and return list of stope dicts
-    selected = _dp_1d(wag_row, gold_row, cutoff_grade, STOPE_L, pillar=pillar_blocks)
-    results = []
-    for xi in selected:
-        # compute all stope metrics and append dict
-        results.append({ ... "_sort_key": (zi, yi, xi) })
-    return results
-
-# Submit all jobs at once
-futures_list = [
-    _POOL.submit(_process_strip, zi, yi)
-    for zi in level_zis
-    for yi in range(ny_w)
-]
-
-# Collect, sort, assign IDs
-all_stopes = []
-for fut in futures_list:
-    all_stopes.extend(fut.result())
-
-all_stopes.sort(key=lambda s: s["_sort_key"])   # restore deterministic order
-```
-
-A `_sort_key = (zi, yi, xi)` is embedded in each stope dict so that after parallel collection (which completes in arbitrary order) the final list can be sorted back into the same deterministic order as the serial version. The key is removed before returning.
-
----
-
-### Benchmark results
-
-Measured on a 20-core machine:
-
-| Dataset | Grid | Before | After | Speedup |
-|---|---|---|---|---|
-| Hackathon original | 88×152×91 | 0.18 s | 0.14 s | 1.3× |
-| Medium synthetic | 200×40×120 | 0.66 s | 0.27 s | 2.4× |
-| Large synthetic | 300×60×200 | 2.52 s | 1.07 s | **2.4×** |
-
-The speedup is sub-linear (not 20×) because:
-- The GIL is still held for pure Python code (dict building, list appending)
-- Thread scheduling overhead on very short tasks
-- Memory bandwidth saturation on large arrays
-
-For even larger datasets, switching the per-strip DP loop body to NumPy vectorisation or Numba JIT would provide the next order-of-magnitude improvement.
-
----
-
-## 2. Large Block Model Generator
-
-### Why we built it
-
-The judges stated the test dataset will be significantly larger than the provided hackathon CSV (97K blocks, 5.2 MB). We built a synthetic generator that produces datasets up to **3.6 million blocks (170 MB)** with grade statistics matching the real dataset.
-
-### Real dataset characteristics (reverse-engineered)
-
-| Metric | Hackathon dataset | Our generator (large) |
+| Grid | Formula | Purpose |
 |---|---|---|
-| Blocks | 97,250 | 3,600,000 |
-| Grid (NX×NY×NZ) | 88×152×91 | 300×60×200 |
-| Cell size | 5 m cube | 5 m cube |
-| Grade min | 0.22 g/t | 2.3 g/t |
-| Grade mean | 9.48 g/t | 10.45 g/t |
-| Grade median | 9.81 g/t | 9.36 g/t |
-| Grade max | 22.85 g/t | 25.0 g/t |
-| Blocks ≥ 10 g/t | 48.5% | 44.4% |
-| File size | 5.2 MB | 170 MB |
+| `wag_grid` | `Σ(grade × density) / Σ density` over stope footprint | Weighted average grade (WAG) |
+| `gold_grid` | `Σ grade × density × vol` | Total gold in stope (oz) |
+| `tonnes_grid` | `Σ density × vol` | Total ore tonnes |
+| `waste_grid` | `Σ density × vol` (waste blocks only) | Dilution mass |
 
-### Spatial correlation model
+Each is a 3D sliding window sum over a `STOPE_L × STOPE_T × STOPE_H = 4 × 1 × 6` block footprint.
 
-Real gold deposits are not random — grades are spatially correlated (nearby blocks have similar grades). We model this with:
+### Implementation
 
-1. **Coarse random field**: Generate a `(NX/4) × (NY/4) × (NZ/4)` array of standard normal values
-2. **Gaussian blur**: Apply `scipy.ndimage.gaussian_filter` with `sigma=3` voxels. At 1/4 resolution, this gives a correlation length of `3 × 4 × 5m = 60 m` — consistent with real variogram ranges (50–150 m)
-3. **Upsample**: `scipy.ndimage.zoom` with bilinear interpolation back to full grid
-4. **Normalise**: Zero-mean, unit-variance so the log-normal transform is consistent
-5. **Log-normal transform**: `grade = clip(exp(field × 0.45 + 2.25), 0.2, 25.0)`
-   - The constants 0.45 and 2.25 were tuned to match: median ≈ `exp(2.25) ≈ 9.5 g/t`, std ≈ 45% of mean
+Sliding window sums decompose as separable 1D prefix-sum passes along each axis. The three base arrays (`gd = grade × density`, `d = density`, `wd = waste density`) are independent, so all three can run in parallel:
 
-```python
-# core grade generation (optimizer.py)
-lx, ly, lz = NX // 4, NY // 4, NZ // 4
-raw     = rng.standard_normal((lx, ly, lz)).astype(np.float32)
-blurred = gaussian_filter(raw, sigma=(3, 3, 3), mode='wrap')
-field   = zoom(blurred, (NX / lx, NY / ly, NZ / lz), order=1)
-field   = (field - field.mean()) / (field.std() + 1e-8)
-grade   = np.exp(field * 0.45 + 2.25).astype(np.float32)
-grade   = np.clip(grade, 0.2, 25.0)
+```rust
+// rust_core/src/lib.rs — precompute_rs (simplified)
+rayon::join(
+    || sliding_sum_3d(&gd, STOPE_L, STOPE_T, STOPE_H),   // → sum_gd
+    || rayon::join(
+        || sliding_sum_3d(&d,  STOPE_L, STOPE_T, STOPE_H),  // → sum_d
+        || sliding_sum_3d(&wd, STOPE_L, STOPE_T, STOPE_H),  // → sum_wd
+    ),
+);
 ```
 
-### Density model
+`rayon::join` forks the work across Rayon's thread pool; on a 20-core machine all three prefix-sum chains execute simultaneously. Within each `sliding_sum_3d`, the X-axis pass is itself parallelised with `par_iter()` over rows.
 
-Density is weakly correlated with grade (sulfide-bearing ore is denser):
+---
 
-```python
-base  = rng.uniform(2.65, 2.75, size=(NX, NY, NZ))   # host rock
-bonus = clip(grade × 0.003, 0, 0.35)                  # +0.003 t/m³ per g/t
-density = base + bonus                                 # range: 2.65–2.82 t/m³
+## 3. Stage 2 — Z-Start Selection (`find_best_z_start_rs`)
+
+### The problem
+
+Mining levels must be aligned: all stopes on a given level share the same bottom Z elevation. Because the block grid is 5 m × 5 m × 5 m and stopes are 6 blocks (30 m) tall, there are exactly 6 possible starting offsets (0–5 blocks = 0–25 m). The wrong offset can miss entire grade envelopes.
+
+### Algorithm
+
+For each of the 6 candidate offsets, sum the gold captured by all above-cutoff stopes:
+
+```rust
+// Evaluate all 6 offsets in parallel
+let gold_by_start: Vec<f64> = (0..STOPE_H)
+    .into_par_iter()
+    .map(|z_start| total_gold_for_start(&gold_grid, &wag_grid, cutoff, z_start))
+    .collect();
+
+let best_start = gold_by_start
+    .iter()
+    .enumerate()
+    .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+    .map(|(i, _)| i)
+    .unwrap_or(0);
 ```
 
-### Output CSV format
+On large grids (9M blocks) each trial iterates over ~1.5M stope positions — meaningful work that benefits from true parallelism.
 
-Identical to the hackathon dataset — the parser requires no changes:
+---
+
+## 4. Stage 3 — DP Selection + Metrics + JSON (`optimize_all_rs`)
+
+This is the primary computation stage and the largest single optimization. It fuses three previously separate passes into one.
+
+### 4.1 The DP algorithm
+
+After fixing the Z offset, the problem reduces to a set of independent **1D exact dynamic programming** problems — one per (Z-level × Y-strip) combination.
+
+For a single strip of N stope positions along X:
 
 ```
-Model Origin,4500,3600,-600
-Cell Sizes,5,5,5
-Number of Cells,300,60,200
-IJK,XC,YC,ZC,XINC,YINC,ZINC,AU,DENSITY
-1,4502.5,3602.5,-597.5,5,5,5,8.234567,2.71
-...
+dp[i] = max gold reachable considering positions 0..i
+
+Recurrence:
+  dp[i] = max(
+    dp[i-1],                              // skip position i
+    value[i] + dp[i - STOPE_L - pillar]  // take position i (with pillar gap)
+  )
 ```
 
-### Usage
+This is O(N) per strip. The strips are embarrassingly parallel — a strip depends only on its own `dp` array, shared only for reads of `wag_grid` and `gold_grid`.
 
-```bash
-cd data/
+### 4.2 Fused single Rayon pass
 
-# Small  — 288K blocks, ~14 MB, generates in ~0.5s
-python generate_large_block_model.py --size small
+The `optimize_all_rs` function enumerates all (zi, yi) strips, runs DP on each, immediately computes stope metrics, and formats JSON — all within a single `par_iter().map().collect()`:
 
-# Medium — 960K blocks, ~46 MB, generates in ~2s
-python generate_large_block_model.py --size medium
-
-# Large  — 3.6M blocks, ~170 MB, generates in ~7s
-python generate_large_block_model.py --size large
-
-# Custom seed for reproducibility
-python generate_large_block_model.py --size large --seed 123
+```rust
+// Conceptual structure (simplified from lib.rs)
+let strip_results: Vec<Vec<StopeRecord>> = level_zis
+    .par_iter()
+    .flat_map(|&zi| {
+        (0..ny).into_par_iter().map(move |yi| {
+            let selected_xis = dp_1d(&wag_row, &gold_row, cutoff, STOPE_L, pillar);
+            selected_xis.iter().map(|&xi| {
+                StopeRecord {
+                    wag:    wag_grid[[xi, yi, zi]],
+                    gold:   gold_grid[[xi, yi, zi]] * GOLD_CONVERSION,
+                    tonnes: tonnes_grid[[xi, yi, zi]],
+                    // ... all metrics computed here
+                }
+            }).collect()
+        })
+    })
+    .collect();
 ```
 
-### Adding a custom size
+**Why this matters:** The previous two-step approach (Python calls `dp_all_strips_rs` → gets back 3 numpy index arrays → calls `build_stopes_json_rs`) required allocating ~3 × 1.2 MB intermediate arrays and two Python↔Rust boundary crossings. The fused path eliminates both.
 
-Edit `SIZES` in [generate_large_block_model.py](../data/generate_large_block_model.py):
+### 4.3 Parallel summary reduction
 
-```python
-SIZES = {
-    "small":  dict(NX=120, NY=30,  NZ=80,  tag="small"),
-    "medium": dict(NX=200, NY=40,  NZ=120, tag="medium"),
-    "large":  dict(NX=300, NY=60,  NZ=200, tag="large"),
-    "xlarge": dict(NX=500, NY=80,  NZ=300, tag="xlarge"),  # ~12M blocks
+After collecting all stope records, eight aggregate fields (total gold, NPV, ore tonnes, etc.) are reduced in parallel:
+
+```rust
+let summary = stopes.par_iter().reduce(
+    || Summary::zero(),
+    |a, b| Summary {
+        total_gold:   a.total_gold   + b.total_gold,
+        total_npv:    a.total_npv    + b.total_npv,
+        total_tonnes: a.total_tonnes + b.total_tonnes,
+        // ... 5 more fields
+    },
+);
+```
+
+Rayon's `reduce` splits the iterator into chunks, reduces each chunk on a separate thread, then combines results — O(N/threads) work per thread.
+
+---
+
+## 5. Fast JSON Serialization (`push_fixed` + `itoa`)
+
+### The bottleneck
+
+The initial Rust JSON builder used Rust's standard `write!` format macro for floating-point output:
+
+```rust
+write!(out, "{:.2}", value)  // slow: Grisu3/Dragon4 algorithm, ~300 ns/call
+```
+
+With ~370,000 stopes × ~20 float fields = **7.4 million `write!` calls**, this added ~900 ms to every large-model run — more than the DP computation itself.
+
+### The fix: integer arithmetic + `itoa`
+
+```rust
+/// Format `v` as a decimal with `dp` places, zero-allocation, ~10–20 ns/call
+#[inline(always)]
+fn push_fixed(out: &mut String, v: f64, dp: usize) {
+    let neg = v < 0.0;
+    let av  = if neg { -v } else { v };
+    let scale: u64 = match dp {
+        0 => 1, 1 => 10, 2 => 100, 3 => 1_000, 4 => 10_000,
+        _ => 10u64.pow(dp as u32),
+    };
+    let rounded  = (av * scale as f64 + 0.5) as u64;
+    let int_part = rounded / scale;
+    let dec_part = rounded % scale;
+    if neg && (int_part > 0 || dec_part > 0) { out.push('-'); }
+    let mut buf = itoa::Buffer::new();
+    out.push_str(buf.format(int_part));
+    if dp > 0 {
+        out.push('.');
+        let s = buf.format(dec_part);
+        for _ in 0..dp.saturating_sub(s.len()) { out.push('0'); }  // zero-pad
+        out.push_str(s);
+    }
 }
+```
+
+**How it works:**
+1. Multiply by 10^dp and round → integer with the decimal "baked in"
+2. Integer division to split integer part and decimal digits
+3. Format both halves with `itoa::Buffer` (zero-allocation integer formatter, 5–10× faster than `write!("{}", i)`)
+4. Insert decimal point and zero-pad manually
+
+**Speedup:** ~15× per call (300 ns → 10–20 ns). At 7.4M calls: saves ~850 ms on large models.
+
+### `itoa` crate
+
+`itoa` provides stack-allocated, zero-copy integer-to-string formatting. It writes directly to a fixed-size stack buffer rather than allocating a `String`. Used here for both integer parts of the decimal output and for integer fields (stope IDs, coordinates).
+
+```toml
+# rust_core/Cargo.toml
+[dependencies]
+pyo3    = { version = "0.22", features = ["extension-module"] }
+numpy   = "0.22"
+ndarray = "0.16"
+rayon   = "1"
+itoa    = "1"
 ```
 
 ---
 
-## 3. Ore Body Viewer — Block Subsampling
+## 6. Python Fallback Path
 
-The 3D ore body overlay (`/api/blocks`) returns individual block centroids as a point cloud. For large models, returning all blocks would overwhelm the browser (3.6M points = ~500 MB JSON).
+A pure Python/NumPy implementation (`extract_stopes`) is retained alongside the Rust path (`extract_stopes_fast`). The fallback uses `concurrent.futures.ThreadPoolExecutor` for parallelism:
+
+- NumPy releases the GIL during C-level array operations, enabling real multi-core parallelism
+- A shared pool (`_POOL = ThreadPoolExecutor(max_workers=cpu_count)`) is created at module import, avoiding per-request spawn overhead
+- Per-strip DP runs as independent thread-pool tasks; results are sorted by `(zi, yi, xi)` key to restore deterministic output order
+
+The Python path is ~7–10× slower than the Rust path on large models but requires no compilation step.
+
+---
+
+## 7. Benchmark Results
+
+Measured on a 20-core Windows machine:
+
+| Optimization stage | Dataset | Grid | Time | Speedup vs baseline |
+|---|---|---|---|---|
+| Baseline (serial Python) | Large | 300×60×200 | ~18 s | 1× |
+| Python ThreadPoolExecutor | Large | 300×60×200 | ~7.5 s | 2.4× |
+| Rust `dp_all_strips_rs` + Python postprocess | Large | 300×60×200 | ~2.0 s | 9× |
+| Rust `optimize_all_rs` (fused, no `itoa`) | Large | 300×60×200 | ~1.2 s | 15× |
+| **Rust `optimize_all_rs` + `push_fixed`/`itoa`** | **Large** | **300×60×200** | **~1.0 s** | **18×** |
+| **Rust `optimize_all_rs` + `push_fixed`/`itoa`** | **XL** | **400×90×250** | **~2.1 s** | **17.2×** |
+
+The XL model (9M blocks, ~370,000 stopes) demonstrates that the speedup scales well beyond the hackathon dataset.
+
+### Per-stage timing breakdown (XL model)
+
+| Stage | Time |
+|---|---|
+| CSV parse + 3D grid build (Polars) | ~1.2 s |
+| `precompute_rs` (sliding sums) | ~0.4 s |
+| `find_best_z_start_rs` | ~0.05 s |
+| `optimize_all_rs` (DP + metrics + JSON) | ~1.5 s |
+| **Total** | **~3.2 s** |
+
+---
+
+## 8. XL Dataset Generator (`data/gen_xlarge.py`)
+
+### Scale
+
+| Property | Value |
+|---|---|
+| Grid | 400 × 90 × 250 = **9,000,000 blocks** |
+| Cell size | 5 m cube |
+| File size | ~444 MB |
+| Generation time | ~30 s |
+| Stopes at cutoff 1 g/t | ~370,000 |
+
+### Ore body model
+
+Three steeply-dipping high-grade ore shoots modelled with Gaussian grade envelopes in Y and Z, plunging at 75° along X:
+
+```python
+shoots = [
+    # (yc, zc_base, zc_slope, sigma_y, sigma_z, peak_grade)
+    (0.25, 0.30, 0.60, 0.06, 0.12, 22.0),   # shoot A
+    (0.55, 0.50, 0.50, 0.07, 0.14, 18.0),   # shoot B
+    (0.80, 0.70, 0.45, 0.05, 0.10, 25.0),   # shoot C
+]
+# plunge: zc = zc_base + zc_slope × (1 - xn)  (deepens toward +X)
+```
+
+A log-normal background field (0.5–4 g/t) fills waste zones. Density is correlated with grade (2.66–2.82 t/m³).
+
+### Generation strategy
+
+Naive nested Python loops over 9M rows would take hours. The generator processes one X-slice (NY × NZ = 22,500 rows) at a time using vectorised NumPy, then serialises with `numpy.savetxt` writing to `io.BytesIO` (C-level formatting):
+
+```python
+for ix in range(NX):
+    grade_2d[:] = sum_of_shoot_gaussians(ix)   # (NY, NZ) array, vectorised
+    grade_2d += background_lognormal            # clip to [0.5, 25.0]
+    # ... compute density_2d
+
+    buf = np.column_stack([ijk, xc, yc, zc, inc, inc, inc, grade, density])
+    sio = io.BytesIO()
+    np.savetxt(sio, buf, fmt=[...], delimiter=",")
+    f.write(sio.getvalue().decode("ascii"))
+```
+
+Peak RAM stays below 500 MB regardless of NX because only one 2D slice is live at a time.
+
+---
+
+## 9. Ore Body Viewer — Block Subsampling
+
+The 3D ore body overlay (`/api/blocks`) returns block centroids as a point cloud. For large models, returning all blocks would overwhelm the browser (9M points ≈ 1 GB JSON).
 
 The backend caps the response at **200,000 points** via random subsampling:
 
@@ -273,10 +321,36 @@ if total > MAX_BLOCKS:
     xi, yi, zi = xi[idx], yi[idx], zi[idx]
 
 return {
-    "count":    total,        # true total (shown in UI)
-    "rendered": len(xi),      # actual points sent
+    "count":    total,      # true total (shown in UI)
+    "rendered": len(xi),    # actual points sent
     ...
 }
 ```
 
-The fixed seed (`42`) ensures the same subsample is returned on every request for the same model, preventing flickering when the user re-opens the ore body view. The UI shows `"200,000 / 1,597,891 blocks (sampled)"` when subsampling is active.
+The fixed seed (`42`) ensures the same subsample is returned on every request for the same model, preventing flickering when the user re-opens the ore body view. The UI shows `"200,000 / 6,500,000 blocks (sampled)"` when subsampling is active.
+
+---
+
+## 10. Server-Side Dataset Loading
+
+Large files (444 MB XL model) are impractical to upload via the browser. The backend exposes two additional endpoints:
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/api/available-models` | GET | List CSV files in the `data/` directory with sizes |
+| `/api/preload` | POST `{"filename": "..."}` | Load a named CSV from the server filesystem |
+
+The frontend `UploadPanel` fetches `/api/available-models` on mount and renders one-click load buttons for each available dataset. Clicking a button POSTs to `/api/preload`, which loads the model into the same server state as a browser upload — the rest of the UI is unchanged.
+
+```python
+# backend/main.py
+@app.get("/api/available-models")
+def available_models():
+    data_dir = os.path.join(os.path.dirname(__file__), "..", "data")
+    files = []
+    for name in sorted(os.listdir(data_dir)):
+        if name.lower().endswith(".csv") and not name.startswith("gen_"):
+            path = os.path.join(data_dir, name)
+            files.append({"filename": name, "size_mb": round(os.path.getsize(path) / 1e6, 1)})
+    return {"models": files}
+```

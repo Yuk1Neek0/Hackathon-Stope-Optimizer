@@ -116,12 +116,13 @@ function OreBlocks({ blockData, center }) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     g.setAttribute('color',    new THREE.BufferAttribute(cols, 3))
+    g.computeBoundingSphere()
     return g
   }, [blockData, center])
 
   return (
     <points geometry={geo}>
-      <pointsMaterial size={2.5} vertexColors transparent opacity={0.45} sizeAttenuation={false} />
+      <pointsMaterial size={3} vertexColors transparent opacity={0.5} sizeAttenuation={false} />
     </points>
   )
 }
@@ -179,6 +180,7 @@ export default function StopViewer3D({ stopes }) {
   const [displayMode,  setDisplayMode]  = useState('Stopes')
   const [blockData,    setBlockData]    = useState(null)
   const [blockLoading, setBlockLoading] = useState(false)
+  const [blockError,   setBlockError]   = useState(null)
   const [minGrade,     setMinGrade]     = useState(2.0)
   const [view,         setView]         = useState('3D')
   const [hovered,      setHovered]      = useState(null)   // instance index
@@ -191,23 +193,34 @@ export default function StopViewer3D({ stopes }) {
   useEffect(() => {
     if (!showBlocks) return
     setBlockLoading(true)
+    setBlockError(null)
     fetch(`/api/blocks?min_grade=${minGrade}`)
       .then(r => r.json())
       .then(d => { setBlockData(d); setBlockLoading(false) })
-      .catch(() => setBlockLoading(false))
+      .catch(e => { setBlockError(e.message); setBlockLoading(false) })
   }, [showBlocks, minGrade])
 
-  // Scene geometry — center and scale from stope bounds
+  // Scene geometry — center and scale from stope bounds, with block data fallback
   const scene = useMemo(() => {
-    if (!stopes || !stopes.length) return { center: { x: 0, y: 0, z: 0 }, radius: 100, gridY: -50 }
     let xMin=Infinity, xMax=-Infinity
     let yMin=Infinity, yMax=-Infinity
     let zMin=Infinity, zMax=-Infinity
-    stopes.forEach(s => {
+
+    stopes?.forEach(s => {
       if (s.x_min < xMin) xMin = s.x_min; if (s.x_max > xMax) xMax = s.x_max
       if (s.y_min < yMin) yMin = s.y_min; if (s.y_max > yMax) yMax = s.y_max
       if (s.z_min < zMin) zMin = s.z_min; if (s.z_max > zMax) zMax = s.z_max
     })
+
+    // When no stopes loaded yet, derive bounds from block data so camera is positioned correctly
+    if (xMin === Infinity && blockData) {
+      xMin = blockData.x_min; xMax = blockData.x_max
+      yMin = blockData.y_min; yMax = blockData.y_max
+      zMin = blockData.z_min; zMax = blockData.z_max
+    }
+
+    if (xMin === Infinity) return { center: { x: 0, y: 0, z: 0 }, radius: 100, gridY: -50 }
+
     const cx = (xMin + xMax) / 2
     const cy = (yMin + yMax) / 2
     const cz = (zMin + zMax) / 2
@@ -215,9 +228,9 @@ export default function StopViewer3D({ stopes }) {
     return {
       center: { x: cx, y: cy, z: cz },
       radius: Math.max(r, 50),
-      gridY:  zMin - cz - 5,   // Three.js Y of the grid (just below lowest stope)
+      gridY:  zMin - cz - 5,
     }
-  }, [stopes])
+  }, [stopes, blockData])
 
   const gradeRange = useMemo(() => {
     if (!stopes || !stopes.length) return { min: 0, max: 20 }
@@ -281,6 +294,11 @@ export default function StopViewer3D({ stopes }) {
                 {blockData.rendered < blockData.count
                   ? `${blockData.rendered.toLocaleString()} / ${blockData.count.toLocaleString()} blocks (sampled)`
                   : `${blockData.count.toLocaleString()} blocks`}
+              </span>
+            )}
+            {blockError && (
+              <span style={{ fontSize: '0.68rem', color: '#ef4444', fontFamily: 'JetBrains Mono' }}>
+                {blockError}
               </span>
             )}
           </>
@@ -434,6 +452,7 @@ export default function StopViewer3D({ stopes }) {
         <GizmoHelper alignment="bottom-left" margin={[70, 70]}>
           <GizmoViewport
             axisColors={['#ef4444', '#4ade80', '#60a5fa']}
+            labels={['X', 'Z', 'Y']}
             labelColor="#9ca3af"
           />
         </GizmoHelper>

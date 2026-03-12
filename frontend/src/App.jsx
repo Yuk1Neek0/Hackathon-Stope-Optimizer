@@ -5,6 +5,7 @@ import ReportTable       from './components/ReportTable.jsx'
 import ScenarioCompare   from './components/ScenarioCompare.jsx'
 import UploadPanel       from './components/UploadPanel.jsx'
 import GradeTonnageCurve from './components/GradeTonnageCurve.jsx'
+import PerformancePanel  from './components/PerformancePanel.jsx'
 
 // SVG logo — diamond/ore crystal icon
 const Logo = () => (
@@ -18,7 +19,7 @@ const Logo = () => (
   </svg>
 )
 
-const TABS = ['3D View', 'Report Table', 'Compare Scenarios', 'Grade–Tonnage']
+const TABS = ['3D View', 'Report Table', 'Compare Scenarios', 'Grade–Tonnage', 'Performance']
 
 const GOLD_FALLBACK_USD = 3300  // fallback if API unreachable
 
@@ -259,6 +260,7 @@ export default function App() {
             {tab === 1 && <ReportTable stopes={stopes} summary={summary} />}
             {tab === 2 && <ScenarioCompare goldPrice={goldPrice} />}
             {tab === 3 && <GradeTonnageCurve cutoff={summary?.cutoff_grade_used ?? 10} />}
+            {tab === 4 && <PerformancePanel />}
           </div>
         </main>
       </div>

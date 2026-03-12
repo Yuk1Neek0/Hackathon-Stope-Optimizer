@@ -1,10 +1,20 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 
 export default function UploadPanel({ onUploaded }) {
   const [dragging,  setDragging]  = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error,     setError]     = useState(null)
+  const [models,    setModels]    = useState([])
+  const [loading,   setLoading]   = useState(null)   // filename being preloaded
   const inputRef = useRef()
+
+  // Fetch available server-side models on mount
+  useEffect(() => {
+    fetch('/api/available-models')
+      .then(r => r.json())
+      .then(d => setModels(d.models || []))
+      .catch(() => {})
+  }, [])
 
   const handleFile = async (file) => {
     if (!file) return
@@ -28,6 +38,25 @@ export default function UploadPanel({ onUploaded }) {
     }
   }
 
+  const handlePreload = async (filename) => {
+    setError(null)
+    setLoading(filename)
+    try {
+      const res  = await fetch('/api/preload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.detail || 'Preload failed')
+      onUploaded(data)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setLoading(null)
+    }
+  }
+
   const onDrop = (e) => {
     e.preventDefault()
     setDragging(false)
@@ -35,35 +64,79 @@ export default function UploadPanel({ onUploaded }) {
   }
 
   return (
-    <div style={{ padding: '32px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-      <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text)' }}>Load Block Model</div>
-      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textAlign: 'center', maxWidth: 340 }}>
-        Upload a CSV block model with columns: <span style={{ fontFamily: 'var(--mono)', color: 'var(--primary)' }}>XC, YC, ZC, AU, DENSITY</span>
-      </div>
+    <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ fontSize: '1.0rem', fontWeight: 700, color: 'var(--text)' }}>Load Block Model</div>
 
-      {/* Drop zone */}
-      <div
-        onDragOver={e => { e.preventDefault(); setDragging(true) }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-        onClick={() => inputRef.current?.click()}
-        style={{
-          width: '100%', maxWidth: 400,
-          border: `2px dashed ${dragging ? 'var(--primary)' : 'var(--border)'}`,
-          borderRadius: 'var(--radius)',
-          background: dragging ? 'rgba(245,158,11,0.06)' : 'var(--bg)',
-          padding: '32px 16px',
-          textAlign: 'center',
-          cursor: 'pointer',
-          transition: 'all 0.15s',
-        }}
-      >
-        <div style={{ fontSize: '2rem', marginBottom: 8 }}>📂</div>
-        <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-          {uploading
-            ? <><span className="spinner" style={{ display: 'inline-block', marginRight: 6 }} /> Processing…</>
-            : 'Drag & drop CSV here, or click to browse'
-          }
+      {/* Server-side model list */}
+      {models.length > 0 && (
+        <div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Available Datasets (server-side)
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {models.map(m => (
+              <button
+                key={m.filename}
+                onClick={() => handlePreload(m.filename)}
+                disabled={loading === m.filename}
+                style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                  padding: '8px 12px',
+                  background: 'var(--bg)', border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius)', cursor: 'pointer',
+                  color: 'var(--text)', fontSize: '0.78rem', textAlign: 'left',
+                  opacity: loading && loading !== m.filename ? 0.5 : 1,
+                  transition: 'border-color 0.15s',
+                }}
+                onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--primary)'}
+                onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--border)'}
+              >
+                <span style={{ fontFamily: 'var(--mono)', fontSize: '0.75rem' }}>
+                  {loading === m.filename
+                    ? <><span style={{ marginRight: 6 }}>⏳</span>Loading…</>
+                    : m.filename
+                  }
+                </span>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', marginLeft: 8, whiteSpace: 'nowrap' }}>
+                  {m.size_mb} MB
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          Upload Your Own CSV
+        </div>
+        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginBottom: 10 }}>
+          Columns required: <span style={{ fontFamily: 'var(--mono)', color: 'var(--primary)' }}>XC, YC, ZC, AU, DENSITY</span>
+        </div>
+
+        {/* Drop zone */}
+        <div
+          onDragOver={e => { e.preventDefault(); setDragging(true) }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          onClick={() => inputRef.current?.click()}
+          style={{
+            border: `2px dashed ${dragging ? 'var(--primary)' : 'var(--border)'}`,
+            borderRadius: 'var(--radius)',
+            background: dragging ? 'rgba(245,158,11,0.06)' : 'var(--bg)',
+            padding: '24px 16px',
+            textAlign: 'center',
+            cursor: 'pointer',
+            transition: 'all 0.15s',
+          }}
+        >
+          <div style={{ fontSize: '1.6rem', marginBottom: 6 }}>📂</div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            {uploading
+              ? <><span className="spinner" style={{ display: 'inline-block', marginRight: 6 }} /> Processing…</>
+              : 'Drag & drop CSV here, or click to browse'
+            }
+          </div>
         </div>
       </div>
 
@@ -79,15 +152,11 @@ export default function UploadPanel({ onUploaded }) {
         <div style={{
           background: '#2d0a0a', border: '1px solid #ef4444',
           borderRadius: 'var(--radius)', padding: '8px 12px',
-          fontSize: '0.78rem', color: '#ef4444', maxWidth: 400, width: '100%',
+          fontSize: '0.78rem', color: '#ef4444',
         }}>
           ✗ {error}
         </div>
       )}
-
-      <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textAlign: 'center', maxWidth: 360 }}>
-        The hackathon dataset is pre-loaded on startup. Upload a new file to replace it.
-      </div>
     </div>
   )
 }

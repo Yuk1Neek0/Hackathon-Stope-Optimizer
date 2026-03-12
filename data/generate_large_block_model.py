@@ -139,7 +139,7 @@ def main():
     print("  Building density field…")
     density = make_density_field(NX, NY, NZ, grade, rng)
 
-    out = f"c:/Users/Yuk1N0/OneDrive/Desktop/works/hackathon/Hackathon-Stope-Optimizer/data/Large Block Model - {tag}.csv"
+    out = f"c:/Users/12146/Desktop/hackathon/stope-optimizer/data/Large Block Model - {tag}.csv"
     print(f"  Writing to {out} …")
     n = write_csv(out, NX, NY, NZ, grade, density)
 
