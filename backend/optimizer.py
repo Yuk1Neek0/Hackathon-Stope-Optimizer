@@ -27,7 +27,14 @@ WAG formula (from Technical Notes):
 """
 
 import numpy as np
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from parser import CELL_SIZE, VOL_PER_BLOCK
+
+# Thread pool shared across all requests (avoids spawn overhead per call).
+# Workers = CPU count; numpy releases the GIL during array ops so all threads
+# run truly in parallel for the compute-bound sections.
+import os
+_POOL = ThreadPoolExecutor(max_workers=os.cpu_count() or 4)
 
 # Fixed stope geometry — CORRECTED axis mapping
 STOPE_LENGTH_M    = 20   # X direction (Easting)
@@ -121,17 +128,20 @@ def _total_gold_for_start(gold_grid: np.ndarray, wag_grid: np.ndarray,
 def find_best_z_start(gold_grid: np.ndarray, wag_grid: np.ndarray,
                        cutoff: float) -> int:
     """
-    Try all STOPE_H (6) possible starting Z offsets.
+    Try all STOPE_H (6) possible starting Z offsets in parallel.
     Return the one that maximises total gold captured at this cutoff.
     Teams may choose any starting elevation — we pick the best.
     """
-    best_gold  = -1.0
-    best_start = 0
-    for start in range(STOPE_H):
-        g = _total_gold_for_start(gold_grid, wag_grid, cutoff, start)
+    futures = {
+        _POOL.submit(_total_gold_for_start, gold_grid, wag_grid, cutoff, start): start
+        for start in range(STOPE_H)
+    }
+    best_gold, best_start = -1.0, 0
+    for fut in as_completed(futures):
+        start = futures[fut]
+        g = fut.result()
         if g > best_gold:
-            best_gold  = g
-            best_start = start
+            best_gold, best_start = g, start
     return best_start
 
 
@@ -151,23 +161,28 @@ def precompute(grade_grid: np.ndarray, density_grid: np.ndarray):
     Returns: (wag_grid, tonnes_grid, gold_grid, waste_grid, avg_density_grid)
       Shape: (nx-L+1, ny-T+1, nz-H+1) = (103, 170, 89)
     """
-    gd = (grade_grid * density_grid).astype(np.float32)
-    d  =  density_grid               .astype(np.float32)
+    gd      = (grade_grid * density_grid).astype(np.float32)
+    d       =  density_grid              .astype(np.float32)
+    waste_d = np.where(grade_grid <= 0, density_grid, 0.0).astype(np.float32)
 
-    # Window order: (X=STOPE_L, Y=STOPE_T, Z=STOPE_H)
-    sum_gd = _sliding_sum(gd, STOPE_L, STOPE_T, STOPE_H)
-    sum_d  = _sliding_sum(d,  STOPE_L, STOPE_T, STOPE_H)
+    # Parallelise the three independent sliding-sum calls.
+    # NumPy releases the GIL during cumsum, so threads run truly in parallel.
+    futures = {
+        _POOL.submit(_sliding_sum, gd,      STOPE_L, STOPE_T, STOPE_H): "gd",
+        _POOL.submit(_sliding_sum, d,       STOPE_L, STOPE_T, STOPE_H): "d",
+        _POOL.submit(_sliding_sum, waste_d, STOPE_L, STOPE_T, STOPE_H): "wd",
+    }
+    results = {}
+    for fut in as_completed(futures):
+        results[futures[fut]] = fut.result()
+    sum_gd, sum_d, sum_wd = results["gd"], results["d"], results["wd"]
 
     n_blocks = STOPE_L * STOPE_T * STOPE_H   # 24 blocks per stope
     wag_grid         = np.where(sum_d > 0, sum_gd / sum_d, 0.0).astype(np.float32)
     tonnes_grid      = (sum_d  * VOL_PER_BLOCK).astype(np.float32)
     gold_grid        = (sum_gd * VOL_PER_BLOCK).astype(np.float32)
     avg_density_grid = (sum_d  / n_blocks)     .astype(np.float32)
-
-    # Waste: enclosed missing/zero-grade material
-    waste_d    = np.where(grade_grid <= 0, density_grid, 0.0).astype(np.float32)
-    sum_wd     = _sliding_sum(waste_d, STOPE_L, STOPE_T, STOPE_H)
-    waste_grid = (sum_wd * VOL_PER_BLOCK).astype(np.float32)
+    waste_grid       = (sum_wd * VOL_PER_BLOCK).astype(np.float32)
 
     return wag_grid, tonnes_grid, gold_grid, waste_grid, avg_density_grid
 
@@ -261,110 +276,118 @@ def extract_stopes(
 
     nz_w = wag_grid.shape[2]
     half = CELL_SIZE / 2.0
+
+    # ── Worker: process one (zi, yi) strip and return a list of stope dicts ──
+    def _process_strip(zi: int, yi: int) -> list[dict]:
+        wag_row  = wag_grid [:, yi, zi]
+        gold_row = gold_grid[:, yi, zi]
+        selected = _dp_1d(wag_row, gold_row, cutoff_grade, STOPE_L, pillar=pillar_blocks)
+        results  = []
+
+        dilution = econ["dilution_factor"]
+        mine_rec = econ["mining_recovery"]
+        met_rec  = econ["metallurgical_recovery"]
+        payable  = econ["payable_pct"]
+
+        z_min = float(z_coords[zi]               - half)
+        z_max = float(z_coords[zi + STOPE_H - 1] + half)
+        y_min = float(y_coords[yi]               - half)
+        y_max = float(y_coords[yi + STOPE_T - 1] + half)
+
+        for xi in selected:
+            tonnes     = float(tonnes_grid     [xi, yi, zi])
+            gold_grams = float(gold_grid       [xi, yi, zi])
+            waste_t    = float(waste_grid      [xi, yi, zi])
+            avg_den    = float(avg_density_grid[xi, yi, zi])
+            gold_oz    = gold_grams / 31.1035
+            nsv        = _compute_nsv(gold_oz, tonnes, econ)
+
+            if use_nsv:
+                if nsv < nsv_min:
+                    continue
+                if nsv_max > 0 and nsv > nsv_max:
+                    continue
+
+            x_min = float(x_coords[xi]               - half)
+            x_max = float(x_coords[xi + STOPE_L - 1] + half)
+
+            ore_tonnes   = tonnes - waste_t
+            dilution_pct = (waste_t / tonnes * 100.0) if tonnes > 0 else 0.0
+            recovered_oz = gold_oz * (1.0 - dilution) * mine_rec * met_rec * payable
+            nsr_per_t    = nsv / tonnes if tonnes > 0 else 0.0
+
+            mined_t      = tonnes * mine_rec
+            payable_oz_v = gold_oz * (1.0 - dilution) * mine_rec * met_rec * payable
+            gross_rev    = payable_oz_v * econ["gold_price_usd"]
+            royalty_v    = gross_rev    * econ["royalty_pct"]
+            mining_v     = mined_t      * econ["mining_cost_per_t"]
+            proc_v       = mined_t      * econ["processing_cost_per_t"]
+            refining_v   = payable_oz_v * econ["refining_cost_per_oz"]
+            ga_v         = mined_t      * econ["ga_cost_per_t"]
+            sust_v       = mined_t      * econ["sustaining_capex_per_t"]
+
+            results.append({
+                "stope_id":      None,   # assigned after merge (preserves order)
+                "easting":       round((x_min + x_max) / 2, 1),
+                "northing":      round((y_min + y_max) / 2, 1),
+                "rl":            round((z_min + z_max) / 2, 1),
+                "level_name":    f"{z_min:.0f} RL",
+                "x_min": x_min, "x_max": x_max,
+                "y_min": y_min, "y_max": y_max,
+                "z_min": z_min, "z_max": z_max,
+                "strike_length": float(STOPE_LENGTH_M),
+                "stope_height":  float(STOPE_HEIGHT_M),
+                "stope_width":   float(STOPE_THICKNESS_M),
+                "volume":        float(STOPE_VOLUME),
+                "tonnes":        round(tonnes,       2),
+                "ore_tonnes":    round(ore_tonnes,   2),
+                "waste_tonnes":  round(waste_t,      2),
+                "dilution_pct":  round(dilution_pct, 2),
+                "avg_density":   round(avg_den,      4),
+                "head_grade":    round(float(wag_grid[xi, yi, zi]), 4),
+                "gold_grams":    round(gold_grams,   2),
+                "contained_oz":  round(gold_oz,      2),
+                "recovered_oz":  round(recovered_oz, 2),
+                "nsr_per_t":     round(nsr_per_t,    2),
+                "nsv_usd":       round(nsv,          0),
+                "gross_revenue_usd":   round(gross_rev,  0),
+                "royalty_usd":         round(royalty_v,  0),
+                "mining_cost_usd":     round(mining_v,   0),
+                "processing_cost_usd": round(proc_v,     0),
+                "refining_cost_usd":   round(refining_v, 0),
+                "ga_cost_usd":         round(ga_v,       0),
+                "sustaining_cost_usd": round(sust_v,     0),
+                "avg_grade":     round(float(wag_grid[xi, yi, zi]), 4),
+                "gold_oz":       round(gold_oz,      2),
+                "cutoff_used":   float(cutoff_grade),
+                "level_z":       round(z_min, 1),
+                # sort key to restore deterministic level→strip order after parallel merge
+                "_sort_key":     (zi, yi, xi),
+            })
+        return results
+
+    # ── Submit all (level × Y-strip) jobs in parallel ──
+    level_zis = list(range(z_start, nz_w, STOPE_H))
+    ny_w      = wag_grid.shape[1]
+
+    futures_list = [
+        _POOL.submit(_process_strip, zi, yi)
+        for zi in level_zis
+        for yi in range(ny_w)
+    ]
+
+    # Collect and flatten results; sort by (zi, yi, xi) to keep deterministic order
+    all_stopes = []
+    for fut in futures_list:
+        all_stopes.extend(fut.result())
+
+    all_stopes.sort(key=lambda s: s["_sort_key"])
+
+    # Assign sequential stope IDs and remove the internal sort key
     stopes = []
-    k = 0
-
-    # Iterate over discrete mining levels
-    for zi in range(z_start, nz_w, STOPE_H):
-        if zi >= nz_w:
-            break
-
-        # Within this level, iterate over Y strips (each is independent)
-        for yi in range(wag_grid.shape[1]):
-            wag_row  = wag_grid [:, yi, zi]
-            gold_row = gold_grid[:, yi, zi]
-
-            selected_xis = _dp_1d(wag_row, gold_row, cutoff_grade, STOPE_L,
-                                  pillar=pillar_blocks)
-
-            for xi in selected_xis:
-                tonnes     = float(tonnes_grid      [xi, yi, zi])
-                gold_grams = float(gold_grid        [xi, yi, zi])
-                waste_t    = float(waste_grid       [xi, yi, zi])
-                avg_den    = float(avg_density_grid [xi, yi, zi])
-                gold_oz    = gold_grams / 31.1035
-                nsv        = _compute_nsv(gold_oz, tonnes, econ)
-
-                # NSV filter: skip stopes outside the requested NSV range
-                if use_nsv:
-                    if nsv < nsv_min:
-                        continue
-                    if nsv_max > 0 and nsv > nsv_max:
-                        continue
-
-                x_min = float(x_coords[xi]               - half)
-                x_max = float(x_coords[xi + STOPE_L - 1] + half)
-                y_min = float(y_coords[yi]               - half)
-                y_max = float(y_coords[yi + STOPE_T - 1] + half)
-                z_min = float(z_coords[zi]               - half)
-                z_max = float(z_coords[zi + STOPE_H - 1] + half)
-
-                ore_tonnes   = tonnes - waste_t
-                dilution_pct = (waste_t / tonnes * 100.0) if tonnes > 0 else 0.0
-
-                # Recovered Au: apply dilution, mining recovery, met recovery, payable
-                dilution  = econ.get("dilution_factor",         0.15)
-                mine_rec  = econ.get("mining_recovery",         0.90)
-                met_rec   = econ.get("metallurgical_recovery",  0.92)
-                payable   = econ.get("payable_pct",            0.995)
-                recovered_oz = gold_oz * (1.0 - dilution) * mine_rec * met_rec * payable
-
-                nsr_per_t = nsv / tonnes if tonnes > 0 else 0.0
-
-                # Economic breakdown (for per-stope waterfall chart)
-                mined_t      = tonnes * mine_rec
-                payable_oz_v = gold_oz * (1.0 - dilution) * mine_rec * met_rec * payable
-                gross_rev    = payable_oz_v * econ["gold_price_usd"]
-                royalty_v    = gross_rev * econ["royalty_pct"]
-                mining_v     = mined_t * econ["mining_cost_per_t"]
-                proc_v       = mined_t * econ["processing_cost_per_t"]
-                refining_v   = payable_oz_v * econ["refining_cost_per_oz"]
-                ga_v         = mined_t * econ.get("ga_cost_per_t",          5.0)
-                sust_v       = mined_t * econ.get("sustaining_capex_per_t", 5.0)
-
-                k += 1
-                stopes.append({
-                    "stope_id":      f"Stope_{k:04d}",
-                    # World coordinates (mine grid)
-                    "easting":       round((x_min + x_max) / 2, 1),
-                    "northing":      round((y_min + y_max) / 2, 1),
-                    "rl":            round((z_min + z_max) / 2, 1),
-                    "level_name":    f"{z_min:.0f} RL",
-                    # Geometry
-                    "x_min": x_min, "x_max": x_max,
-                    "y_min": y_min, "y_max": y_max,
-                    "z_min": z_min, "z_max": z_max,
-                    "strike_length": float(STOPE_LENGTH_M),
-                    "stope_height":  float(STOPE_HEIGHT_M),
-                    "stope_width":   float(STOPE_THICKNESS_M),
-                    "volume":        float(STOPE_VOLUME),
-                    # Tonnage
-                    "tonnes":        round(tonnes,       2),
-                    "ore_tonnes":    round(ore_tonnes,   2),
-                    "waste_tonnes":  round(waste_t,      2),
-                    "dilution_pct":  round(dilution_pct, 2),
-                    "avg_density":   round(avg_den,      4),
-                    # Grade & metal
-                    "head_grade":    round(float(wag_grid[xi, yi, zi]), 4),  # blended (diluted) grade
-                    "gold_grams":    round(gold_grams,   2),
-                    "contained_oz":  round(gold_oz,      2),
-                    "recovered_oz":  round(recovered_oz, 2),
-                    # Economics
-                    "nsr_per_t":     round(nsr_per_t,    2),
-                    "nsv_usd":       round(nsv,          0),
-                    # Economic breakdown (for waterfall chart)
-                    "gross_revenue_usd":   round(gross_rev,  0),
-                    "royalty_usd":         round(royalty_v,  0),
-                    "mining_cost_usd":     round(mining_v,   0),
-                    "processing_cost_usd": round(proc_v,     0),
-                    "refining_cost_usd":   round(refining_v, 0),
-                    "ga_cost_usd":         round(ga_v,       0),
-                    "sustaining_cost_usd": round(sust_v,     0),
-                    # Legacy / metadata
-                    "avg_grade":     round(float(wag_grid[xi, yi, zi]), 4),
-                    "gold_oz":       round(gold_oz,      2),
-                    "cutoff_used":   float(cutoff_grade),
-                    "level_z":       round(z_min, 1),
-                })
+    for k, s in enumerate(all_stopes, start=1):
+        s["stope_id"] = f"Stope_{k:04d}"
+        del s["_sort_key"]
+        stopes.append(s)
 
     return stopes, z_start

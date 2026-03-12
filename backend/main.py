@@ -352,20 +352,28 @@ def grade_tonnage(steps: int = 30):
 
 @app.get("/api/blocks")
 def get_blocks(min_grade: float = 0.0):
-    """Raw block model data for ore-body overlay in the 3D viewer."""
+    """Raw block model data for ore-body overlay in the 3D viewer.
+    Capped at MAX_BLOCKS points via random subsampling to keep the browser responsive."""
+    MAX_BLOCKS = 200_000
     _require_loaded()
     g  = _state["grade_grid"]
-    d  = _state["density_grid"]
     xc = _state["x_coords"]
     yc = _state["y_coords"]
     zc = _state["z_coords"]
 
-    xi, yi, zi = np.where((d > 2.85) & (g >= min_grade))
+    xi, yi, zi = np.where(g >= min_grade)
+
+    total = len(xi)
+    if total > MAX_BLOCKS:
+        rng = np.random.default_rng(42)
+        idx = rng.choice(total, MAX_BLOCKS, replace=False)
+        xi, yi, zi = xi[idx], yi[idx], zi[idx]
 
     return {
-        "x":     xc[xi].tolist(),
-        "y":     yc[yi].tolist(),
-        "z":     zc[zi].tolist(),
-        "grade": g[xi, yi, zi].tolist(),
-        "count": int(len(xi)),
+        "x":        xc[xi].tolist(),
+        "y":        yc[yi].tolist(),
+        "z":        zc[zi].tolist(),
+        "grade":    g[xi, yi, zi].tolist(),
+        "count":    total,           # true total before subsampling
+        "rendered": int(len(xi)),    # how many points actually sent
     }

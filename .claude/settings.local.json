@@ -1,7 +1,12 @@
 {
   "permissions": {
     "allow": [
-      "WebSearch"
+      "WebSearch",
+      "Bash(python generate_large_block_model.py --size small)",
+      "Bash(python generate_large_block_model.py --size medium)",
+      "Bash(python generate_large_block_model.py --size large)",
+      "Bash(python -c \":*)",
+      "Bash(npm install:*)"
     ]
   }
 }

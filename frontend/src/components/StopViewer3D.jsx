@@ -278,7 +278,9 @@ export default function StopViewer3D({ stopes }) {
             {blockLoading && <span className="spinner" style={{ width: 12, height: 12 }} />}
             {blockData && (
               <span style={{ fontSize: '0.68rem', color: '#6b7280', fontFamily: 'JetBrains Mono' }}>
-                {blockData.count.toLocaleString()} blocks
+                {blockData.rendered < blockData.count
+                  ? `${blockData.rendered.toLocaleString()} / ${blockData.count.toLocaleString()} blocks (sampled)`
+                  : `${blockData.count.toLocaleString()} blocks`}
               </span>
             )}
           </>
