@@ -633,18 +633,18 @@ fn build_stopes_json_rs<'py>(
 }
 
 // ---------------------------------------------------------------------------
-// format_stope_json — builds one stope's JSON fragment in a parallel worker.
-// Called from optimize_all_rs via par_iter().enumerate().map(...)
+// append_stope_json — writes one stope's JSON directly into an existing String.
+// Serial: avoids 370K per-stope heap allocations that cause Windows allocator
+// lock contention when built in parallel — which adds 400+ms, not saves time.
 // ---------------------------------------------------------------------------
 #[allow(clippy::too_many_arguments)]
 #[inline]
-fn format_stope_json(
+fn append_stope_json(
+    out: &mut String, ibuf: &mut itoa::Buffer,
     k: usize, s: &StopeRecord,
     stope_length_m: f64, stope_height_m: f64, stope_thickness_m: f64, stope_volume: f64,
     cutoff_grade: f64,
-) -> String {
-    let mut out = String::with_capacity(600);
-    let mut ibuf = itoa::Buffer::new();
+) {
     let id = k + 1;
     let z_min_r = (s.z_min * 10.0).round() / 10.0;
 
@@ -653,45 +653,44 @@ fn format_stope_json(
     for _ in 0..4_usize.saturating_sub(id_s.len()) { out.push('0'); }
     out.push_str(id_s);
 
-    out.push_str("\",\"easting\":");       push_fixed(&mut out, s.easting,  1);
-    out.push_str(",\"northing\":");        push_fixed(&mut out, s.northing, 1);
-    out.push_str(",\"rl\":");              push_fixed(&mut out, s.rl,       1);
-    out.push_str(",\"level_name\":\"");    push_fixed(&mut out, s.z_min,    0);
+    out.push_str("\",\"easting\":");       push_fixed(out, s.easting,  1);
+    out.push_str(",\"northing\":");        push_fixed(out, s.northing, 1);
+    out.push_str(",\"rl\":");              push_fixed(out, s.rl,       1);
+    out.push_str(",\"level_name\":\"");    push_fixed(out, s.z_min,    0);
     out.push_str(" RL\"");
-    out.push_str(",\"x_min\":");           push_fixed(&mut out, s.x_min, 1);
-    out.push_str(",\"x_max\":");           push_fixed(&mut out, s.x_max, 1);
-    out.push_str(",\"y_min\":");           push_fixed(&mut out, s.y_min, 1);
-    out.push_str(",\"y_max\":");           push_fixed(&mut out, s.y_max, 1);
-    out.push_str(",\"z_min\":");           push_fixed(&mut out, s.z_min, 1);
-    out.push_str(",\"z_max\":");           push_fixed(&mut out, s.z_max, 1);
+    out.push_str(",\"x_min\":");           push_fixed(out, s.x_min, 1);
+    out.push_str(",\"x_max\":");           push_fixed(out, s.x_max, 1);
+    out.push_str(",\"y_min\":");           push_fixed(out, s.y_min, 1);
+    out.push_str(",\"y_max\":");           push_fixed(out, s.y_max, 1);
+    out.push_str(",\"z_min\":");           push_fixed(out, s.z_min, 1);
+    out.push_str(",\"z_max\":");           push_fixed(out, s.z_max, 1);
     out.push_str(",\"strike_length\":");   out.push_str(ibuf.format(stope_length_m    as i64));
     out.push_str(",\"stope_height\":");    out.push_str(ibuf.format(stope_height_m    as i64));
     out.push_str(",\"stope_width\":");     out.push_str(ibuf.format(stope_thickness_m as i64));
     out.push_str(",\"volume\":");          out.push_str(ibuf.format(stope_volume       as i64));
-    out.push_str(",\"tonnes\":");          push_fixed(&mut out, s.tonnes,        2);
-    out.push_str(",\"ore_tonnes\":");      push_fixed(&mut out, s.ore_tonnes,    2);
-    out.push_str(",\"waste_tonnes\":");    push_fixed(&mut out, s.waste_tonnes,  2);
-    out.push_str(",\"dilution_pct\":");    push_fixed(&mut out, s.dilution_pct,  2);
-    out.push_str(",\"avg_density\":");     push_fixed(&mut out, s.avg_density,   4);
-    out.push_str(",\"head_grade\":");      push_fixed(&mut out, s.head_grade,    4);
-    out.push_str(",\"gold_grams\":");      push_fixed(&mut out, s.gold_grams,    2);
-    out.push_str(",\"contained_oz\":");    push_fixed(&mut out, s.contained_oz,  2);
-    out.push_str(",\"recovered_oz\":");    push_fixed(&mut out, s.recovered_oz,  2);
-    out.push_str(",\"nsr_per_t\":");       push_fixed(&mut out, s.nsr_per_t,     2);
-    out.push_str(",\"nsv_usd\":");         push_fixed(&mut out, s.nsv_usd,       0);
-    out.push_str(",\"gross_revenue_usd\":"); push_fixed(&mut out, s.gross_revenue_usd,   0);
-    out.push_str(",\"royalty_usd\":");     push_fixed(&mut out, s.royalty_usd,           0);
-    out.push_str(",\"mining_cost_usd\":"); push_fixed(&mut out, s.mining_cost_usd,       0);
-    out.push_str(",\"processing_cost_usd\":"); push_fixed(&mut out, s.processing_cost_usd, 0);
-    out.push_str(",\"refining_cost_usd\":"); push_fixed(&mut out, s.refining_cost_usd,   0);
-    out.push_str(",\"ga_cost_usd\":");     push_fixed(&mut out, s.ga_cost_usd,           0);
-    out.push_str(",\"sustaining_cost_usd\":"); push_fixed(&mut out, s.sustaining_cost_usd, 0);
-    out.push_str(",\"avg_grade\":");       push_fixed(&mut out, s.head_grade,    4);
-    out.push_str(",\"gold_oz\":");         push_fixed(&mut out, s.contained_oz,  2);
-    out.push_str(",\"cutoff_used\":");     push_fixed(&mut out, cutoff_grade,    2);
-    out.push_str(",\"level_z\":");         push_fixed(&mut out, z_min_r,         1);
+    out.push_str(",\"tonnes\":");          push_fixed(out, s.tonnes,        2);
+    out.push_str(",\"ore_tonnes\":");      push_fixed(out, s.ore_tonnes,    2);
+    out.push_str(",\"waste_tonnes\":");    push_fixed(out, s.waste_tonnes,  2);
+    out.push_str(",\"dilution_pct\":");    push_fixed(out, s.dilution_pct,  2);
+    out.push_str(",\"avg_density\":");     push_fixed(out, s.avg_density,   4);
+    out.push_str(",\"head_grade\":");      push_fixed(out, s.head_grade,    4);
+    out.push_str(",\"gold_grams\":");      push_fixed(out, s.gold_grams,    2);
+    out.push_str(",\"contained_oz\":");    push_fixed(out, s.contained_oz,  2);
+    out.push_str(",\"recovered_oz\":");    push_fixed(out, s.recovered_oz,  2);
+    out.push_str(",\"nsr_per_t\":");       push_fixed(out, s.nsr_per_t,     2);
+    out.push_str(",\"nsv_usd\":");         push_fixed(out, s.nsv_usd,       0);
+    out.push_str(",\"gross_revenue_usd\":"); push_fixed(out, s.gross_revenue_usd,   0);
+    out.push_str(",\"royalty_usd\":");     push_fixed(out, s.royalty_usd,           0);
+    out.push_str(",\"mining_cost_usd\":"); push_fixed(out, s.mining_cost_usd,       0);
+    out.push_str(",\"processing_cost_usd\":"); push_fixed(out, s.processing_cost_usd, 0);
+    out.push_str(",\"refining_cost_usd\":"); push_fixed(out, s.refining_cost_usd,   0);
+    out.push_str(",\"ga_cost_usd\":");     push_fixed(out, s.ga_cost_usd,           0);
+    out.push_str(",\"sustaining_cost_usd\":"); push_fixed(out, s.sustaining_cost_usd, 0);
+    out.push_str(",\"avg_grade\":");       push_fixed(out, s.head_grade,    4);
+    out.push_str(",\"gold_oz\":");         push_fixed(out, s.contained_oz,  2);
+    out.push_str(",\"cutoff_used\":");     push_fixed(out, cutoff_grade,    2);
+    out.push_str(",\"level_z\":");         push_fixed(out, z_min_r,         1);
     out.push('}');
-    out
 }
 
 // ---------------------------------------------------------------------------
@@ -858,28 +857,20 @@ fn optimize_all_rs<'py>(
     let mut level_set: BTreeSet<i64> = BTreeSet::new();
     for s in &stopes { level_set.insert((s.z_min * 10.0).round() as i64); }
 
-    // ── Parallel JSON serialisation ───────────────────────────────────────
-    // Each stope builds its own String on a Rayon worker (push_fixed, no locks).
-    // Serial phase: join with commas (~50 GB/s memcpy, ~5 ms for 250 MB).
-    let json_parts: Vec<String> = stopes
-        .par_iter()
-        .enumerate()
-        .map(|(k, s)| format_stope_json(
-            k, s,
-            stope_length_m, stope_height_m, stope_thickness_m, stope_volume,
-            cutoff_grade,
-        ))
-        .collect();
-
-    let total_json_bytes: usize = json_parts.iter().map(|s| s.len() + 1).sum();
-    let mut out = String::with_capacity(total_json_bytes + 512);
+    // ── Fast serial JSON serialisation (push_fixed + itoa) ───────────────
+    // Serial into one pre-allocated String — ONE heap allocation, zero
+    // allocator contention. Parallel JSON (370K × malloc) was 3× slower on
+    // Windows due to HeapAlloc lock contention between Rayon threads.
+    let mut out = String::with_capacity(count * 600 + 512);
     out.push_str("{\"stopes\":[");
-    for (k, part) in json_parts.iter().enumerate() {
-        if k > 0 { out.push(','); }
-        out.push_str(part);
-    }
 
     let mut ibuf = itoa::Buffer::new();
+    for (k, s) in stopes.iter().enumerate() {
+        if k > 0 { out.push(','); }
+        append_stope_json(&mut out, &mut ibuf, k, s,
+            stope_length_m, stope_height_m, stope_thickness_m, stope_volume,
+            cutoff_grade);
+    }
     out.push_str("],\"summary\":{");
     out.push_str("\"total_stopes\":");        out.push_str(ibuf.format(count));
     out.push_str(",\"total_tonnes\":");       push_fixed(&mut out, total_tonnes,  0);
