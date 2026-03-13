@@ -167,7 +167,7 @@ function AxisLabels({ radius }) {
         <span style={{ color: '#60a5fa', fontSize: '0.6rem', fontFamily: 'JetBrains Mono', fontWeight: 700 }}>N →</span>
       </Html>
       <Html position={[0, radius * 0.7, 0]} center style={{ pointerEvents: 'none' }}>
-        <span style={{ color: '#4ade80', fontSize: '0.6rem', fontFamily: 'JetBrains Mono', fontWeight: 700 }}>↑ RL</span>
+        <span style={{ color: '#4ade80', fontSize: '0.6rem', fontFamily: 'JetBrains Mono', fontWeight: 700 }}>↑ Z (RL)</span>
       </Html>
     </>
   )

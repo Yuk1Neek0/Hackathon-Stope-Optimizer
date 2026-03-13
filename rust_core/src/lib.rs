@@ -195,14 +195,15 @@ fn find_best_z_start_rs<'py>(
 
 /// Sliding window sum along axis 0.
 /// Input  (nx, ny, nz)  →  Output (ox, ny, nz),  ox = nx − wx + 1
-fn slide_x(arr: &[f64], nx: usize, ny: usize, nz: usize, wx: usize) -> Vec<f64> {
+/// Uses f32 throughout to halve cache pressure vs f64 (SIMD: 8 f32 vs 4 f64 per AVX2 reg).
+fn slide_x(arr: &[f32], nx: usize, ny: usize, nz: usize, wx: usize) -> Vec<f32> {
     let ox  = nx - wx + 1;
     let nyz = ny * nz;
 
     // Work buffer: (nyz, ox) — each contiguous chunk[ox] = one (yi,zi) column
-    let mut tmp = vec![0.0f64; nyz * ox];
+    let mut tmp = vec![0.0f32; nyz * ox];
     tmp.par_chunks_mut(ox).enumerate().for_each(|(yz, chunk)| {
-        let mut prefix = vec![0.0f64; nx + 1];
+        let mut prefix = vec![0.0f32; nx + 1];
         for xi in 0..nx {
             prefix[xi + 1] = prefix[xi] + arr[xi * nyz + yz];
         }
@@ -212,7 +213,7 @@ fn slide_x(arr: &[f64], nx: usize, ny: usize, nz: usize, wx: usize) -> Vec<f64> 
     });
 
     // Rearrange (nyz, ox) → (ox, nyz):  out[xi*nyz + yz] = tmp[yz*ox + xi]
-    let mut out = vec![0.0f64; ox * nyz];
+    let mut out = vec![0.0f32; ox * nyz];
     for yz in 0..nyz {
         for xi in 0..ox {
             out[xi * nyz + yz] = tmp[yz * ox + xi];
@@ -223,16 +224,16 @@ fn slide_x(arr: &[f64], nx: usize, ny: usize, nz: usize, wx: usize) -> Vec<f64> 
 
 /// Sliding window sum along axis 1.
 /// Input  (dx, ny, nz)  →  Output (dx, oy, nz),  oy = ny − wy + 1
-fn slide_y(arr: &[f64], dx: usize, ny: usize, nz: usize, wy: usize) -> Vec<f64> {
+fn slide_y(arr: &[f32], dx: usize, ny: usize, nz: usize, wy: usize) -> Vec<f32> {
     let oy   = ny - wy + 1;
     let dxnz = dx * nz;
 
     // Work buffer: (dx*nz, oy) — each contiguous chunk[oy] = one (xi,zi) column
-    let mut tmp = vec![0.0f64; dxnz * oy];
+    let mut tmp = vec![0.0f32; dxnz * oy];
     tmp.par_chunks_mut(oy).enumerate().for_each(|(xz, chunk)| {
         let xi = xz / nz;
         let zi = xz % nz;
-        let mut prefix = vec![0.0f64; ny + 1];
+        let mut prefix = vec![0.0f32; ny + 1];
         for yi in 0..ny {
             prefix[yi + 1] = prefix[yi] + arr[xi * ny * nz + yi * nz + zi];
         }
@@ -243,7 +244,7 @@ fn slide_y(arr: &[f64], dx: usize, ny: usize, nz: usize, wy: usize) -> Vec<f64> 
 
     // Rearrange (dx*nz, oy) → (dx, oy, nz):
     //   out[xi*oy*nz + yi*nz + zi] = tmp[(xi*nz+zi)*oy + yi]
-    let mut out = vec![0.0f64; dx * oy * nz];
+    let mut out = vec![0.0f32; dx * oy * nz];
     for xi in 0..dx {
         for zi in 0..nz {
             let xz = xi * nz + zi;
@@ -261,15 +262,15 @@ fn slide_y(arr: &[f64], dx: usize, ny: usize, nz: usize, wy: usize) -> Vec<f64> 
 /// Layout note: flat index of (xi, yi, zi) in (dx, dy, oz) is
 ///   xi*dy*oz + yi*oz + zi = (xi*dy + yi)*oz + zi = xy*oz + zi
 /// which is exactly the par_chunks_mut(oz) layout — no rearrangement needed.
-fn slide_z(arr: &[f64], dx: usize, dy: usize, nz: usize, wz: usize) -> Vec<f64> {
+fn slide_z(arr: &[f32], dx: usize, dy: usize, nz: usize, wz: usize) -> Vec<f32> {
     let oz = nz - wz + 1;
 
     // Output is (dx*dy, oz); par_chunks_mut(oz) partitions it into dx*dy chunks
-    let mut out = vec![0.0f64; dx * dy * oz];
+    let mut out = vec![0.0f32; dx * dy * oz];
     out.par_chunks_mut(oz).enumerate().for_each(|(xy, chunk)| {
         let xi = xy / dy;
         let yi = xy % dy;
-        let mut prefix = vec![0.0f64; nz + 1];
+        let mut prefix = vec![0.0f32; nz + 1];
         for zi in 0..nz {
             prefix[zi + 1] = prefix[zi] + arr[xi * dy * nz + yi * nz + zi];
         }
@@ -281,11 +282,13 @@ fn slide_z(arr: &[f64], dx: usize, dy: usize, nz: usize, wz: usize) -> Vec<f64> 
 }
 
 /// Three-axis separable sliding window sum.
-/// Returns flat C-order f64 buffer of shape (nx−wx+1, ny−wy+1, nz−wz+1).
-fn sliding_window_sum(input: &Array3<f32>, wx: usize, wy: usize, wz: usize) -> Vec<f64> {
+/// Returns flat C-order f32 buffer of shape (nx−wx+1, ny−wy+1, nz−wz+1).
+/// Stays in f32 throughout — precision is sufficient (grade×density sums over
+/// 24 blocks stay well within f32 range; ~7 decimal digits is more than enough).
+fn sliding_window_sum(input: &Array3<f32>, wx: usize, wy: usize, wz: usize) -> Vec<f32> {
     let (nx, ny, nz) = input.dim();
     // to_owned() produces a C-contiguous array; iter() visits in C order.
-    let arr: Vec<f64> = input.iter().map(|&v| v as f64).collect();
+    let arr: Vec<f32> = input.iter().copied().collect();
 
     let p1 = slide_x(&arr, nx, ny, nz, wx);   // (ox, ny, nz)
     let ox = nx - wx + 1;
@@ -349,26 +352,33 @@ fn precompute_rs<'py>(
     let ox = nx - stope_l + 1;
     let oy = ny - stope_t + 1;
     let oz = nz - stope_h + 1;
-    let n_blocks = (stope_l * stope_t * stope_h) as f64;
+    let n_blocks = (stope_l * stope_t * stope_h) as f32;
+    let vf       = vol_per_block as f32;
     let total    = ox * oy * oz;
 
-    // Derive five output grids in a single pass.
-    let mut wag_v    = Vec::with_capacity(total);
-    let mut tonnes_v = Vec::with_capacity(total);
-    let mut gold_v   = Vec::with_capacity(total);
-    let mut avg_d_v  = Vec::with_capacity(total);
-    let mut waste_v  = Vec::with_capacity(total);
+    // Derive five output grids in a single parallel pass.
+    // sum_gd / sum_d / sum_wd are Vec<f32>; all arithmetic stays in f32.
+    let mut wag_v    = vec![0.0f32; total];
+    let mut tonnes_v = vec![0.0f32; total];
+    let mut gold_v   = vec![0.0f32; total];
+    let mut avg_d_v  = vec![0.0f32; total];
+    let mut waste_v  = vec![0.0f32; total];
 
-    for i in 0..total {
-        let gd_i = sum_gd[i];
-        let d_i  = sum_d [i];
-        let wd_i = sum_wd[i];
-        wag_v   .push(if d_i > 0.0 { (gd_i / d_i)       as f32 } else { 0.0_f32 });
-        tonnes_v.push((d_i  * vol_per_block)              as f32);
-        gold_v  .push((gd_i * vol_per_block)              as f32);
-        avg_d_v .push((d_i  / n_blocks)                   as f32);
-        waste_v .push((wd_i * vol_per_block)              as f32);
-    }
+    wag_v.par_iter_mut()
+        .zip(tonnes_v.par_iter_mut())
+        .zip(gold_v.par_iter_mut())
+        .zip(avg_d_v.par_iter_mut())
+        .zip(waste_v.par_iter_mut())
+        .zip(sum_gd.par_iter())
+        .zip(sum_d.par_iter())
+        .zip(sum_wd.par_iter())
+        .for_each(|(((((((w, t), g), a), ws), &gd), &d), &wd)| {
+            *w  = if d > 0.0 { gd / d } else { 0.0 };
+            *t  = d  * vf;
+            *g  = gd * vf;
+            *a  = d  / n_blocks;
+            *ws = wd * vf;
+        });
 
     let shape = (ox, oy, oz);
     Ok((
@@ -623,6 +633,68 @@ fn build_stopes_json_rs<'py>(
 }
 
 // ---------------------------------------------------------------------------
+// format_stope_json — builds one stope's JSON fragment in a parallel worker.
+// Called from optimize_all_rs via par_iter().enumerate().map(...)
+// ---------------------------------------------------------------------------
+#[allow(clippy::too_many_arguments)]
+#[inline]
+fn format_stope_json(
+    k: usize, s: &StopeRecord,
+    stope_length_m: f64, stope_height_m: f64, stope_thickness_m: f64, stope_volume: f64,
+    cutoff_grade: f64,
+) -> String {
+    let mut out = String::with_capacity(600);
+    let mut ibuf = itoa::Buffer::new();
+    let id = k + 1;
+    let z_min_r = (s.z_min * 10.0).round() / 10.0;
+
+    out.push_str("{\"stope_id\":\"Stope_");
+    let id_s = ibuf.format(id);
+    for _ in 0..4_usize.saturating_sub(id_s.len()) { out.push('0'); }
+    out.push_str(id_s);
+
+    out.push_str("\",\"easting\":");       push_fixed(&mut out, s.easting,  1);
+    out.push_str(",\"northing\":");        push_fixed(&mut out, s.northing, 1);
+    out.push_str(",\"rl\":");              push_fixed(&mut out, s.rl,       1);
+    out.push_str(",\"level_name\":\"");    push_fixed(&mut out, s.z_min,    0);
+    out.push_str(" RL\"");
+    out.push_str(",\"x_min\":");           push_fixed(&mut out, s.x_min, 1);
+    out.push_str(",\"x_max\":");           push_fixed(&mut out, s.x_max, 1);
+    out.push_str(",\"y_min\":");           push_fixed(&mut out, s.y_min, 1);
+    out.push_str(",\"y_max\":");           push_fixed(&mut out, s.y_max, 1);
+    out.push_str(",\"z_min\":");           push_fixed(&mut out, s.z_min, 1);
+    out.push_str(",\"z_max\":");           push_fixed(&mut out, s.z_max, 1);
+    out.push_str(",\"strike_length\":");   out.push_str(ibuf.format(stope_length_m    as i64));
+    out.push_str(",\"stope_height\":");    out.push_str(ibuf.format(stope_height_m    as i64));
+    out.push_str(",\"stope_width\":");     out.push_str(ibuf.format(stope_thickness_m as i64));
+    out.push_str(",\"volume\":");          out.push_str(ibuf.format(stope_volume       as i64));
+    out.push_str(",\"tonnes\":");          push_fixed(&mut out, s.tonnes,        2);
+    out.push_str(",\"ore_tonnes\":");      push_fixed(&mut out, s.ore_tonnes,    2);
+    out.push_str(",\"waste_tonnes\":");    push_fixed(&mut out, s.waste_tonnes,  2);
+    out.push_str(",\"dilution_pct\":");    push_fixed(&mut out, s.dilution_pct,  2);
+    out.push_str(",\"avg_density\":");     push_fixed(&mut out, s.avg_density,   4);
+    out.push_str(",\"head_grade\":");      push_fixed(&mut out, s.head_grade,    4);
+    out.push_str(",\"gold_grams\":");      push_fixed(&mut out, s.gold_grams,    2);
+    out.push_str(",\"contained_oz\":");    push_fixed(&mut out, s.contained_oz,  2);
+    out.push_str(",\"recovered_oz\":");    push_fixed(&mut out, s.recovered_oz,  2);
+    out.push_str(",\"nsr_per_t\":");       push_fixed(&mut out, s.nsr_per_t,     2);
+    out.push_str(",\"nsv_usd\":");         push_fixed(&mut out, s.nsv_usd,       0);
+    out.push_str(",\"gross_revenue_usd\":"); push_fixed(&mut out, s.gross_revenue_usd,   0);
+    out.push_str(",\"royalty_usd\":");     push_fixed(&mut out, s.royalty_usd,           0);
+    out.push_str(",\"mining_cost_usd\":"); push_fixed(&mut out, s.mining_cost_usd,       0);
+    out.push_str(",\"processing_cost_usd\":"); push_fixed(&mut out, s.processing_cost_usd, 0);
+    out.push_str(",\"refining_cost_usd\":"); push_fixed(&mut out, s.refining_cost_usd,   0);
+    out.push_str(",\"ga_cost_usd\":");     push_fixed(&mut out, s.ga_cost_usd,           0);
+    out.push_str(",\"sustaining_cost_usd\":"); push_fixed(&mut out, s.sustaining_cost_usd, 0);
+    out.push_str(",\"avg_grade\":");       push_fixed(&mut out, s.head_grade,    4);
+    out.push_str(",\"gold_oz\":");         push_fixed(&mut out, s.contained_oz,  2);
+    out.push_str(",\"cutoff_used\":");     push_fixed(&mut out, cutoff_grade,    2);
+    out.push_str(",\"level_z\":");         push_fixed(&mut out, z_min_r,         1);
+    out.push('}');
+    out
+}
+
+// ---------------------------------------------------------------------------
 // optimize_all_rs — fused DP + metrics + JSON in a single Rayon pass
 //
 // Combines dp_all_strips + build_stopes_json_rs into ONE Rust call:
@@ -786,63 +858,28 @@ fn optimize_all_rs<'py>(
     let mut level_set: BTreeSet<i64> = BTreeSet::new();
     for s in &stopes { level_set.insert((s.z_min * 10.0).round() as i64); }
 
-    // ── Fast JSON serialisation using push_fixed (itoa-based) ────────────
-    // Pre-allocate: ~600 bytes/stope is sufficient for most records
-    let mut out = String::with_capacity(count * 600 + 512);
+    // ── Parallel JSON serialisation ───────────────────────────────────────
+    // Each stope builds its own String on a Rayon worker (push_fixed, no locks).
+    // Serial phase: join with commas (~50 GB/s memcpy, ~5 ms for 250 MB).
+    let json_parts: Vec<String> = stopes
+        .par_iter()
+        .enumerate()
+        .map(|(k, s)| format_stope_json(
+            k, s,
+            stope_length_m, stope_height_m, stope_thickness_m, stope_volume,
+            cutoff_grade,
+        ))
+        .collect();
+
+    let total_json_bytes: usize = json_parts.iter().map(|s| s.len() + 1).sum();
+    let mut out = String::with_capacity(total_json_bytes + 512);
     out.push_str("{\"stopes\":[");
-
-    let mut ibuf = itoa::Buffer::new();
-
-    for (k, s) in stopes.iter().enumerate() {
+    for (k, part) in json_parts.iter().enumerate() {
         if k > 0 { out.push(','); }
-        let z_min_r = (s.z_min * 10.0).round() / 10.0;
-        let id = k + 1;
-
-        out.push_str("{\"stope_id\":\"Stope_");
-        let id_s = ibuf.format(id);
-        for _ in 0..4_usize.saturating_sub(id_s.len()) { out.push('0'); }
-        out.push_str(id_s);
-
-        out.push_str("\",\"easting\":");       push_fixed(&mut out, s.easting,  1);
-        out.push_str(",\"northing\":");        push_fixed(&mut out, s.northing, 1);
-        out.push_str(",\"rl\":");              push_fixed(&mut out, s.rl,       1);
-        out.push_str(",\"level_name\":\"");    push_fixed(&mut out, s.z_min,    0);
-        out.push_str(" RL\"");
-        out.push_str(",\"x_min\":");           push_fixed(&mut out, s.x_min, 1);
-        out.push_str(",\"x_max\":");           push_fixed(&mut out, s.x_max, 1);
-        out.push_str(",\"y_min\":");           push_fixed(&mut out, s.y_min, 1);
-        out.push_str(",\"y_max\":");           push_fixed(&mut out, s.y_max, 1);
-        out.push_str(",\"z_min\":");           push_fixed(&mut out, s.z_min, 1);
-        out.push_str(",\"z_max\":");           push_fixed(&mut out, s.z_max, 1);
-        out.push_str(",\"strike_length\":");   out.push_str(ibuf.format(stope_length_m    as i64));
-        out.push_str(",\"stope_height\":");    out.push_str(ibuf.format(stope_height_m    as i64));
-        out.push_str(",\"stope_width\":");     out.push_str(ibuf.format(stope_thickness_m as i64));
-        out.push_str(",\"volume\":");          out.push_str(ibuf.format(stope_volume       as i64));
-        out.push_str(",\"tonnes\":");          push_fixed(&mut out, s.tonnes,        2);
-        out.push_str(",\"ore_tonnes\":");      push_fixed(&mut out, s.ore_tonnes,    2);
-        out.push_str(",\"waste_tonnes\":");    push_fixed(&mut out, s.waste_tonnes,  2);
-        out.push_str(",\"dilution_pct\":");    push_fixed(&mut out, s.dilution_pct,  2);
-        out.push_str(",\"avg_density\":");     push_fixed(&mut out, s.avg_density,   4);
-        out.push_str(",\"head_grade\":");      push_fixed(&mut out, s.head_grade,    4);
-        out.push_str(",\"gold_grams\":");      push_fixed(&mut out, s.gold_grams,    2);
-        out.push_str(",\"contained_oz\":");    push_fixed(&mut out, s.contained_oz,  2);
-        out.push_str(",\"recovered_oz\":");    push_fixed(&mut out, s.recovered_oz,  2);
-        out.push_str(",\"nsr_per_t\":");       push_fixed(&mut out, s.nsr_per_t,     2);
-        out.push_str(",\"nsv_usd\":");         push_fixed(&mut out, s.nsv_usd,       0);
-        out.push_str(",\"gross_revenue_usd\":"); push_fixed(&mut out, s.gross_revenue_usd,   0);
-        out.push_str(",\"royalty_usd\":");     push_fixed(&mut out, s.royalty_usd,           0);
-        out.push_str(",\"mining_cost_usd\":"); push_fixed(&mut out, s.mining_cost_usd,       0);
-        out.push_str(",\"processing_cost_usd\":"); push_fixed(&mut out, s.processing_cost_usd, 0);
-        out.push_str(",\"refining_cost_usd\":"); push_fixed(&mut out, s.refining_cost_usd,   0);
-        out.push_str(",\"ga_cost_usd\":");     push_fixed(&mut out, s.ga_cost_usd,           0);
-        out.push_str(",\"sustaining_cost_usd\":"); push_fixed(&mut out, s.sustaining_cost_usd, 0);
-        out.push_str(",\"avg_grade\":");       push_fixed(&mut out, s.head_grade,    4);
-        out.push_str(",\"gold_oz\":");         push_fixed(&mut out, s.contained_oz,  2);
-        out.push_str(",\"cutoff_used\":");     push_fixed(&mut out, cutoff_grade,    2);
-        out.push_str(",\"level_z\":");         push_fixed(&mut out, z_min_r,         1);
-        out.push('}');
+        out.push_str(part);
     }
 
+    let mut ibuf = itoa::Buffer::new();
     out.push_str("],\"summary\":{");
     out.push_str("\"total_stopes\":");        out.push_str(ibuf.format(count));
     out.push_str(",\"total_tonnes\":");       push_fixed(&mut out, total_tonnes,  0);

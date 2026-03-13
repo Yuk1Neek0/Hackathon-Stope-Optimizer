@@ -91,7 +91,7 @@ async def lifespan(app: FastAPI):
     t0 = time.perf_counter()
 
     grade, density, xc, yc, zc          = blk.load_block_model(CSV_PATH)
-    wag, tonnes, gold, waste, avg_den   = opt.precompute(grade, density)
+    wag, tonnes, gold, waste, avg_den   = opt.precompute_cached(grade, density, CSV_PATH)
 
     elapsed = time.perf_counter() - t0
     log.info("Block model loaded & WAG grid pre-computed in %.2fs", elapsed)
@@ -272,7 +272,7 @@ async def preload_model(payload: dict):
     try:
         t0 = time.perf_counter()
         grade, density, xc, yc, zc = blk.load_block_model(path)
-        wag, tonnes, gold, waste, avg_den = opt.precompute(grade, density)
+        wag, tonnes, gold, waste, avg_den = opt.precompute_cached(grade, density, path)
         elapsed = time.perf_counter() - t0
         log.info("Preloaded '%s' in %.2fs — grid %s", filename, elapsed, wag.shape)
 
@@ -318,7 +318,7 @@ async def upload_block_model(file: UploadFile = File(...)):
         t0 = time.perf_counter()
 
         grade, density, xc, yc, zc = blk.load_block_model_from_bytes(data)
-        wag, tonnes, gold, waste, avg_den = opt.precompute(grade, density)
+        wag, tonnes, gold, waste, avg_den = opt.precompute_cached(grade, density, None)
 
         elapsed = time.perf_counter() - t0
         log.info("Uploaded '%s' processed in %.2fs — grid %s",
@@ -393,6 +393,21 @@ def optimize(req: OptimizeRequest):
              req.cutoff_grade, summary["z_start_index"], req.pillar_blocks,
              len(stopes), summary["runtime_ms"])
     return {"stopes": stopes, "summary": summary}
+
+
+@app.post("/api/upload/dxf")
+async def upload_dxf(file: UploadFile = File(...)):
+    """Accept a DXF boundary / constraint file and store it for reference."""
+    if not file.filename.lower().endswith(".dxf"):
+        raise HTTPException(400, "Only .dxf files are accepted")
+    data = await file.read()
+    out_dir = os.path.join(os.path.dirname(__file__), "..", "data", "dxf")
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, file.filename)
+    with open(out_path, "wb") as fh:
+        fh.write(data)
+    log.info("DXF uploaded: %s (%d bytes)", file.filename, len(data))
+    return {"filename": file.filename, "size_bytes": len(data)}
 
 
 @app.get("/api/export/dxf")

@@ -12,7 +12,7 @@ const TM_BG    = '#071420'
 const TM_CELL  = '#081824'
 const TM_BORD  = '#0d2535'
 
-export default function PerformancePanel() {
+export default function PerformancePanel({ visible = true }) {
   const [perf,     setPerf]     = useState(null)
   const [cpu,      setCpu]      = useState(null)
   const [toggling, setToggling] = useState(false)
@@ -60,6 +60,17 @@ export default function PerformancePanel() {
     if (stepBarRef.current) drawStepBars    (stepBarRef.current,  perf.history)
     if (stepLineRef.current)drawStepLines   (stepLineRef.current, perf.history)
   }, [perf])
+
+  // Redraw all canvases when tab becomes visible (canvases have 0-size when hidden)
+  useEffect(() => {
+    if (!visible) return
+    if (cpu?.cores?.length && gridCanvas.current) drawCpuGrid(gridCanvas.current, histRef.current, cpu.cores)
+    if (perf?.history?.length) {
+      if (chartRef.current)    drawHistoryChart(chartRef.current,    perf.history)
+      if (stepBarRef.current)  drawStepBars    (stepBarRef.current,  perf.history)
+      if (stepLineRef.current) drawStepLines   (stepLineRef.current, perf.history)
+    }
+  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = async () => {
     if (!perf || toggling) return

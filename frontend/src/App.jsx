@@ -33,6 +33,8 @@ export default function App() {
   const [filename,  setFilename]  = useState(null)
   const [goldPrice, setGoldPrice] = useState(GOLD_FALLBACK_USD)
   const [showUpload, setShowUpload] = useState(false)
+  const [showDxfUpload, setShowDxfUpload] = useState(false)
+  const [dxfStatus, setDxfStatus] = useState(null)  // null | 'uploading' | 'done' | 'error'
 
   // Poll /api/status until model is loaded
   useEffect(() => {
@@ -129,6 +131,21 @@ export default function App() {
     }
   }
 
+  const handleUploadDxf = async (file) => {
+    if (!file) return
+    setDxfStatus('uploading')
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const res = await fetch('/api/upload/dxf', { method: 'POST', body: form })
+      if (!res.ok) throw new Error('Upload failed')
+      setDxfStatus('done')
+      setTimeout(() => { setShowDxfUpload(false); setDxfStatus(null) }, 1800)
+    } catch {
+      setDxfStatus('error')
+    }
+  }
+
   const handleDownloadDXF = () => {
     const cutoffVal = summary?.cutoff_grade_used ?? 10.0
     window.open(`/api/export/dxf?cutoff=${cutoffVal}`, '_blank')
@@ -182,7 +199,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Upload button */}
+        {/* Upload buttons */}
         <button
           className="btn btn-ghost btn-sm"
           onClick={() => setShowUpload(v => !v)}
@@ -190,6 +207,14 @@ export default function App() {
           style={{ fontSize: '0.75rem' }}
         >
           ↑ Upload CSV
+        </button>
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={() => { setShowDxfUpload(true); setDxfStatus(null) }}
+          title="Upload a DXF constraint / boundary file"
+          style={{ fontSize: '0.75rem' }}
+        >
+          ↑ Upload DXF
         </button>
 
         <span className={`status-pill ${status}`}>
@@ -219,6 +244,50 @@ export default function App() {
               <button onClick={() => setShowUpload(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.1rem' }}>✕</button>
             </div>
             <UploadPanel onUploaded={handleUploaded} />
+          </div>
+        </div>
+      )}
+
+      {/* DXF Upload overlay */}
+      {showDxfUpload && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 1000,
+          background: 'rgba(0,0,0,0.6)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}
+          onClick={e => { if (e.target === e.currentTarget) { setShowDxfUpload(false); setDxfStatus(null) } }}
+        >
+          <div style={{
+            background: 'var(--surface)', border: '1px solid var(--border)',
+            borderRadius: 'var(--radius)', minWidth: 400, maxWidth: 480,
+            boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
+              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>Upload DXF File</span>
+              <button onClick={() => { setShowDxfUpload(false); setDxfStatus(null) }} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.1rem' }}>✕</button>
+            </div>
+            <div style={{ padding: '20px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                Upload a DXF file containing pit limits, domain boundaries, or reference geometry to overlay on the 3D view.
+              </p>
+              <label style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10,
+                border: '2px dashed var(--border)', borderRadius: 8, padding: '24px 16px',
+                cursor: 'pointer', color: 'var(--text-muted)', fontSize: '0.82rem',
+                transition: 'border-color 0.15s',
+              }}
+                onDragOver={e => e.preventDefault()}
+                onDrop={e => { e.preventDefault(); handleUploadDxf(e.dataTransfer.files[0]) }}
+              >
+                <span style={{ fontSize: '1.6rem' }}>📐</span>
+                {dxfStatus === null    && <span>Drag &amp; drop a <strong>.dxf</strong> file here, or click to browse</span>}
+                {dxfStatus === 'uploading' && <span style={{ color: 'var(--primary)' }}>Uploading…</span>}
+                {dxfStatus === 'done'  && <span style={{ color: '#22c55e' }}>✓ DXF uploaded successfully</span>}
+                {dxfStatus === 'error' && <span style={{ color: '#ef4444' }}>✗ Upload failed — check file format</span>}
+                <input type="file" accept=".dxf" style={{ display: 'none' }}
+                  onChange={e => handleUploadDxf(e.target.files[0])} />
+              </label>
+            </div>
           </div>
         </div>
       )}
@@ -260,7 +329,10 @@ export default function App() {
             {tab === 1 && <ReportTable stopes={stopes} summary={summary} />}
             {tab === 2 && <ScenarioCompare goldPrice={goldPrice} />}
             {tab === 3 && <GradeTonnageCurve cutoff={summary?.cutoff_grade_used ?? 10} />}
-            {tab === 4 && <PerformancePanel />}
+            {/* Always mounted so CPU polling & history survive tab switches */}
+            <div style={{ display: tab === 4 ? 'contents' : 'none' }}>
+              <PerformancePanel visible={tab === 4} />
+            </div>
           </div>
         </main>
       </div>
