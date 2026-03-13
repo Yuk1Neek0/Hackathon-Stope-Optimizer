@@ -13,7 +13,7 @@
 /// All functions use Rayon for data-parallel execution.
 /// The Python GIL is held only at the boundary; all inner work is GIL-free.
 
-use ndarray::{Array1, Array3};
+use ndarray::{s, Array1, Array3};
 use numpy::{IntoPyArray, PyArray1, PyArray3, PyReadonlyArray1, PyReadonlyArray3};
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -49,23 +49,25 @@ fn push_fixed(out: &mut String, v: f64, dp: usize) {
 // ---------------------------------------------------------------------------
 // Core DP: optimal non-overlapping window selection on one 1-D strip
 // ---------------------------------------------------------------------------
-fn dp_strip(
-    wag: &Array3<f32>,
-    gold: &Array3<f32>,
-    nx: usize,
-    yi: usize,
-    zi: usize,
-    cutoff: f64,
-    stope_l: usize,
-    pillar: usize,
-) -> Vec<usize> {
+
+/// Cache-friendly 1D DP — operates on pre-extracted sequential slices.
+///
+/// The 3D grids are stored in C-order (nx, ny, nz), so accessing varying xi
+/// with fixed (yi, zi) has stride = ny×nz×sizeof(f32) ≈ 88 KB per step —
+/// every access is an L3/DRAM cache miss.
+///
+/// By extracting the strip to a contiguous Vec<f32> first, the DP forward and
+/// backward passes read sequential memory → hardware prefetch works → ~10×
+/// fewer cache misses → significantly faster on large models (XL/XXL).
+fn dp_strip_1d(wag: &[f32], gold: &[f32], cutoff: f64, stope_l: usize, pillar: usize) -> Vec<usize> {
+    let nx   = wag.len();
     let step = stope_l + pillar;
     let mut dp = vec![0.0f64; nx + 1];
     for i in 1..=nx {
         let xi   = i - 1;
         let skip = dp[i - 1];
-        let w    = wag [[xi, yi, zi]] as f64;
-        let g    = gold[[xi, yi, zi]] as f64;
+        let w    = wag [xi] as f64;
+        let g    = gold[xi] as f64;
         let take = if w >= cutoff { dp[i.saturating_sub(step)] + g } else { 0.0 };
         dp[i] = if skip >= take { skip } else { take };
     }
@@ -73,8 +75,8 @@ fn dp_strip(
     let mut i = nx;
     while i > 0 {
         let xi   = i - 1;
-        let w    = wag [[xi, yi, zi]] as f64;
-        let g    = gold[[xi, yi, zi]] as f64;
+        let w    = wag [xi] as f64;
+        let g    = gold[xi] as f64;
         let prev = i.saturating_sub(step);
         if w >= cutoff && (dp[i] - dp[prev] - g).abs() < 1e-9 {
             selected.push(xi);
@@ -85,6 +87,22 @@ fn dp_strip(
     }
     selected.reverse();
     selected
+}
+
+/// Legacy 3D-indexed DP — kept for dp_all_strips (Python-callable).
+fn dp_strip(
+    wag: &Array3<f32>,
+    gold: &Array3<f32>,
+    nx: usize,
+    yi: usize,
+    zi: usize,
+    cutoff: f64,
+    stope_l: usize,
+    pillar: usize,
+) -> Vec<usize> {
+    let wag_strip:  Vec<f32> = (0..nx).map(|xi| wag [[xi, yi, zi]]).collect();
+    let gold_strip: Vec<f32> = (0..nx).map(|xi| gold[[xi, yi, zi]]).collect();
+    dp_strip_1d(&wag_strip, &gold_strip, cutoff, stope_l, pillar)
 }
 
 // ---------------------------------------------------------------------------
@@ -749,21 +767,42 @@ fn optimize_all_rs<'py>(
     stope_volume:      f64,
 ) -> PyResult<(Py<PyBytes>, usize)> {
 
-    // ── Borrow grids.  wag+gold need to_owned() for Rayon (lifetime bounds).
-    //    The other grids are accessed read-only from parallel closures as views.
-    let wag_owned:  Array3<f32> = wag_py .as_array().to_owned();
-    let gold_owned: Array3<f32> = gold_py.as_array().to_owned();
+    // ── Transpose wag and gold to (ny, nz, nx) layout ────────────────────
+    // Original C-order is (nx, ny, nz): varying xi with fixed (yi,zi) has
+    // stride = ny×nz×4 bytes (e.g. 174 KB for xxlarge) → L3/DRAM miss per step.
+    //
+    // After permuted_axes([1,2,0]).to_owned(), the layout is (ny, nz, nx) with
+    // xi as the fastest dimension (stride = 4 bytes).  Each strip becomes a
+    // contiguous slice → hardware prefetch handles it → ~10-20× faster DP.
+    //
+    // One-time transposition cost: ~28 ms for xxlarge (284 MB copy).
+    // Savings: 7380 strips × 797 sequential loads vs 7380 × 797 L3 misses.
+    let (orig_nx, orig_ny, orig_nz) = wag_py.as_array().dim();
+    let (ny_t, nz_t, nx_t) = (orig_ny, orig_nz, orig_nx);
+    // permuted_axes().to_owned() can preserve permuted strides instead of
+    // producing C-contiguous output.  Force true C-order by collecting the
+    // permuted iterator (which visits in logical (ny,nz,nx) order) into a Vec
+    // and then wrapping with from_shape_vec — guarantees stride = [nz*nx, nx, 1].
+    let wag_t: Array3<f32> = Array3::from_shape_vec(
+        (ny_t, nz_t, nx_t),
+        wag_py.as_array().permuted_axes([1, 2, 0]).iter().copied().collect(),
+    ).unwrap();
+    let gold_t: Array3<f32> = Array3::from_shape_vec(
+        (ny_t, nz_t, nx_t),
+        gold_py.as_array().permuted_axes([1, 2, 0]).iter().copied().collect(),
+    ).unwrap();
+    // tonnes/waste/avgden are only accessed for selected stopes (~100/strip)
+    // so their strided access is acceptable — no transpose needed.
     let tonnes = tonnes_py.as_array();
     let waste  = waste_py .as_array();
     let avgden = avgden_py.as_array();
-    let wag_v  = wag_py   .as_array();   // for metric lookup after DP selection
     let xc     = xc_py    .as_array();
     let yc     = yc_py    .as_array();
     let zc     = zc_py    .as_array();
 
-    let nx = wag_owned.shape()[0];
-    let ny = wag_owned.shape()[1];
-    let nz = wag_owned.shape()[2];
+    let nx = orig_nx;
+    let ny = orig_ny;
+    let nz = orig_nz;
     let half = cell_size / 2.0;
 
     // ── Build strip list in level order (zi ascending, yi ascending) ──────
@@ -777,16 +816,22 @@ fn optimize_all_rs<'py>(
     let batches: Vec<Vec<StopeRecord>> = strips
         .par_iter()
         .map(|&(zi, yi)| {
-            let selected = dp_strip(&wag_owned, &gold_owned, nx, yi, zi,
-                                    cutoff, stope_l, pillar);
+            // wag_t / gold_t are (ny, nz, nx) — slice [yi, zi, ..] is
+            // contiguous in memory (xi is the fast dimension, stride = 4 bytes).
+            // dp_strip_1d reads it sequentially → no cache misses.
+            let wag_strip  = wag_t .slice(s![yi, zi, ..]);
+            let gold_strip = gold_t.slice(s![yi, zi, ..]);
+            let wag_s  = wag_strip .as_slice().unwrap();
+            let gold_s = gold_strip.as_slice().unwrap();
+            let selected = dp_strip_1d(wag_s, gold_s, cutoff, stope_l, pillar);
             selected
                 .into_iter()
                 .filter_map(|xi| {
                     let tonnes_k = tonnes[[xi, yi, zi]] as f64;
-                    let gold_g_k = gold_owned[[xi, yi, zi]] as f64;
+                    let gold_g_k = gold_s[xi]           as f64;
                     let waste_k  = waste [[xi, yi, zi]] as f64;
                     let avgden_k = avgden [[xi, yi, zi]] as f64;
-                    let wag_k    = wag_v  [[xi, yi, zi]] as f64;
+                    let wag_k    = wag_s[xi]             as f64;
 
                     let gold_oz  = gold_g_k / 31.1035;
                     let mined_t  = tonnes_k * mining_recovery;
@@ -857,20 +902,42 @@ fn optimize_all_rs<'py>(
     let mut level_set: BTreeSet<i64> = BTreeSet::new();
     for s in &stopes { level_set.insert((s.z_min * 10.0).round() as i64); }
 
-    // ── Fast serial JSON serialisation (push_fixed + itoa) ───────────────
-    // Serial into one pre-allocated String — ONE heap allocation, zero
-    // allocator contention. Parallel JSON (370K × malloc) was 3× slower on
-    // Windows due to HeapAlloc lock contention between Rayon threads.
-    let mut out = String::with_capacity(count * 600 + 512);
+    // ── Chunked parallel JSON serialisation ──────────────────────────────
+    // Previous attempts:
+    //   • Serial (1 string): correct but ~500ms on 370K stopes (222MB of writes)
+    //   • Per-stope parallel (370K strings): 3× SLOWER due to Windows HeapAlloc
+    //     lock contention — 370K concurrent malloc(600) serialises into one lock
+    //
+    // Solution: process stopes in chunks of CHUNK_SIZE.
+    //   • 370K stopes / 1000 = 370 chunks → 370 mallocs total (no contention)
+    //   • Each Rayon thread writes its chunk into a pre-allocated ~650 KB String
+    //   • Final serial pass just concatenates the chunk strings (pure memcpy)
+    //   • Expected: ~50ms on 370K stopes (vs ~500ms serial)
+    const CHUNK_SIZE: usize = 1_000;
+    let json_parts: Vec<String> = stopes
+        .par_chunks(CHUNK_SIZE)
+        .enumerate()
+        .map(|(chunk_idx, chunk)| {
+            let start_k = chunk_idx * CHUNK_SIZE;
+            let mut buf = String::with_capacity(chunk.len() * 650);
+            let mut ibuf = itoa::Buffer::new();
+            for (j, s) in chunk.iter().enumerate() {
+                let k = start_k + j;
+                if k > 0 { buf.push(','); }
+                append_stope_json(&mut buf, &mut ibuf, k, s,
+                    stope_length_m, stope_height_m, stope_thickness_m,
+                    stope_volume, cutoff_grade);
+            }
+            buf
+        })
+        .collect();
+
+    let json_len: usize = json_parts.iter().map(|s| s.len()).sum();
+    let mut out = String::with_capacity(json_len + 512);
     out.push_str("{\"stopes\":[");
+    for part in &json_parts { out.push_str(part); }
 
     let mut ibuf = itoa::Buffer::new();
-    for (k, s) in stopes.iter().enumerate() {
-        if k > 0 { out.push(','); }
-        append_stope_json(&mut out, &mut ibuf, k, s,
-            stope_length_m, stope_height_m, stope_thickness_m, stope_volume,
-            cutoff_grade);
-    }
     out.push_str("],\"summary\":{");
     out.push_str("\"total_stopes\":");        out.push_str(ibuf.format(count));
     out.push_str(",\"total_tonnes\":");       push_fixed(&mut out, total_tonnes,  0);
@@ -901,6 +968,126 @@ fn optimize_all_rs<'py>(
 }
 
 // ---------------------------------------------------------------------------
+// build_grids_rs — parallel grid construction from block-model coordinate arrays
+//
+// Called from parser.py after Polars reads the CSV (Polars already parallelises
+// I/O + parse).  This replaces the Python build_3d_grid() which does three
+// serial np.unique() calls and a sequential numpy scatter.
+//
+// Steps (all Rayon-parallel):
+//   1. Compute min/max of x, y, z in one parallel pass with par_iter().
+//   2. Detect cell size: parallel sort of unique values, then min gap.
+//   3. Compute flat indices for every row in parallel.
+//   4. Scatter au/density into pre-allocated flat Vecs using raw-pointer
+//      writes — safe because a valid block model maps each row to a unique
+//      (xi, yi, zi) cell (no two rows share the same cell).
+//
+// Returns:
+//   (grade_grid, density_grid, x_min, y_min, z_min, cs, nx, ny, nz)
+// ---------------------------------------------------------------------------
+#[pyfunction]
+fn build_grids_rs(
+    py: Python<'_>,
+    xv_py: PyReadonlyArray1<f64>,
+    yv_py: PyReadonlyArray1<f64>,
+    zv_py: PyReadonlyArray1<f64>,
+    au_py: PyReadonlyArray1<f64>,
+    dn_py: PyReadonlyArray1<f64>,
+) -> PyResult<(
+    Py<PyArray3<f32>>,  // grade_grid
+    Py<PyArray3<f32>>,  // density_grid
+    f64, f64, f64,      // x_min, y_min, z_min
+    f64,                // cell_size
+    usize, usize, usize,// nx, ny, nz
+)> {
+    let xv = xv_py.as_slice()?;
+    let yv = yv_py.as_slice()?;
+    let zv = zv_py.as_slice()?;
+    let au = au_py.as_slice()?;
+    let dn = dn_py.as_slice()?;
+    let n  = xv.len();
+
+    // ── 1. Min / max for each axis (parallel reduce) ────────────────────────
+    let (x_min, x_max) = xv.par_iter().copied()
+        .map(|v| (v, v))
+        .reduce(|| (f64::INFINITY, f64::NEG_INFINITY),
+                |(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)));
+    let (y_min, y_max) = yv.par_iter().copied()
+        .map(|v| (v, v))
+        .reduce(|| (f64::INFINITY, f64::NEG_INFINITY),
+                |(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)));
+    let (z_min, z_max) = zv.par_iter().copied()
+        .map(|v| (v, v))
+        .reduce(|| (f64::INFINITY, f64::NEG_INFINITY),
+                |(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)));
+
+    // ── 2. Cell size: min positive gap in each axis (parallel sort + scan) ──
+    let cell_size_from = |arr: &[f64]| -> f64 {
+        let mut vals: Vec<u64> = arr.par_iter()
+            .map(|&v| v.to_bits())   // sortable bit pattern for finite f64 ≥ 0
+            .collect();
+        vals.par_sort_unstable();
+        vals.dedup();
+        let min_gap = vals.windows(2)
+            .map(|w| f64::from_bits(w[1]) - f64::from_bits(w[0]))
+            .filter(|&d| d > 0.0)
+            .fold(f64::INFINITY, f64::min);
+        if min_gap.is_infinite() { 5.0 } else { min_gap }
+    };
+    // Run three cell-size detections concurrently with rayon::join
+    let (cs_x, (cs_y, cs_z)) = rayon::join(
+        || cell_size_from(xv),
+        || rayon::join(|| cell_size_from(yv), || cell_size_from(zv)),
+    );
+    let cs = cs_x.min(cs_y).min(cs_z).max(1e-9);
+
+    // ── 3. Grid dimensions ───────────────────────────────────────────────────
+    let nx = ((x_max - x_min) / cs).round() as usize + 1;
+    let ny = ((y_max - y_min) / cs).round() as usize + 1;
+    let nz = ((z_max - z_min) / cs).round() as usize + 1;
+    let flat_size = nx * ny * nz;
+
+    // ── 4. Compute flat indices in parallel, scatter sequentially ───────────
+    // Parallel: compute (flat_idx, au, density) for every row.
+    // Sequential: scatter into pre-allocated grids (~14M random writes, fast).
+    // Default fill: grade 0.0, density 2.8
+    let mut grade_flat:   Vec<f32> = vec![0.0f32; flat_size];
+    let mut density_flat: Vec<f32> = vec![2.8f32; flat_size];
+
+    let nynz = ny * nz;
+    let entries: Vec<(usize, f32, f32)> = (0..n)
+        .into_par_iter()
+        .filter_map(|i| {
+            let xi = ((xv[i] - x_min) / cs).round() as usize;
+            let yi = ((yv[i] - y_min) / cs).round() as usize;
+            let zi = ((zv[i] - z_min) / cs).round() as usize;
+            if xi < nx && yi < ny && zi < nz {
+                Some((xi * nynz + yi * nz + zi, au[i] as f32, dn[i] as f32))
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    for (flat, au_v, dn_v) in entries {
+        grade_flat  [flat] = au_v;
+        density_flat[flat] = dn_v;
+    }
+
+    // ── 5. Wrap into ndarray → numpy ────────────────────────────────────────
+    let grade_arr   = Array3::from_shape_vec((nx, ny, nz), grade_flat).unwrap();
+    let density_arr = Array3::from_shape_vec((nx, ny, nz), density_flat).unwrap();
+
+    Ok((
+        grade_arr  .into_pyarray_bound(py).unbind(),
+        density_arr.into_pyarray_bound(py).unbind(),
+        x_min, y_min, z_min,
+        cs,
+        nx, ny, nz,
+    ))
+}
+
+// ---------------------------------------------------------------------------
 // Module registration
 // ---------------------------------------------------------------------------
 #[pymodule]
@@ -910,5 +1097,6 @@ fn rust_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(precompute_rs,        m)?)?;
     m.add_function(wrap_pyfunction!(build_stopes_json_rs, m)?)?;
     m.add_function(wrap_pyfunction!(optimize_all_rs,      m)?)?;
+    m.add_function(wrap_pyfunction!(build_grids_rs,       m)?)?;
     Ok(())
 }
