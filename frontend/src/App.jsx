@@ -53,12 +53,12 @@ export default function App() {
           setStatus('processing')
           attempts = 0  // reset timeout while actively processing
         } else {
-          attempts++
-          if (attempts > 60) { setStatus('error'); clearInterval(timer) }
+          // Not loaded and not processing — waiting for upload
+          setStatus('waiting')
         }
       } catch {
         attempts++
-        if (attempts > 60) { setStatus('error'); clearInterval(timer) }
+        if (attempts > 10) { setStatus('error'); clearInterval(timer) }
       }
     }
     const timer = setInterval(poll, 1000)
@@ -222,6 +222,7 @@ export default function App() {
           {status === 'loading'    && '⏳ Loading model…'}
           {status === 'processing' && '⏳ Processing…'}
           {status === 'ready'      && `✓ ${filename ?? 'Model ready'}`}
+          {status === 'waiting'    && '↑ Upload CSV to begin'}
           {status === 'error'      && '✗ Server error'}
         </span>
       </header>
