@@ -82,13 +82,18 @@ _sampler_thread.start()
 
 CSV_PATH = os.environ.get(
     "BLOCK_MODEL_CSV",
-    os.path.join(os.path.dirname(__file__), "..", "data", "Hackathon 2026 - Block Model.csv"),
+    os.path.join(os.path.dirname(__file__), "data", "Hackathon 2026 - Block Model.csv"),
 )
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Load and pre-compute on startup so every request is fast."""
+    if not os.path.exists(CSV_PATH):
+        log.warning("Default CSV not found at %s — starting without model. Use /api/upload to load one.", CSV_PATH)
+        yield
+        return
+
     log.info("Loading block model from: %s", CSV_PATH)
     t0 = time.perf_counter()
 
