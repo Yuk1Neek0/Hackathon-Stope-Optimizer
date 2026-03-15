@@ -86,6 +86,7 @@ export default function PerformancePanel({ visible = true }) {
 
   const cores      = cpu?.cores ?? []
   const cpuTotal   = cpu?.total ?? 0
+  const cpuName    = cpu?.cpu_name ?? '…'
   const active     = perf?.rust_active ?? false
   const rustRuns   = (perf?.history ?? []).filter(r => r.mode === 'rust')
   const pyRuns     = (perf?.history ?? []).filter(r => r.mode === 'python')
@@ -99,7 +100,7 @@ export default function PerformancePanel({ visible = true }) {
   const gridH   = ROWS * 86   // px per row
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: TM_BG }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'auto', background: TM_BG }}>
 
       {/* ── Task-Manager CPU grid (fixed, always visible) ────────────── */}
       <div style={{ flexShrink: 0, padding: '10px 12px 0', display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -108,7 +109,7 @@ export default function PerformancePanel({ visible = true }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#e2e8f0' }}>CPU</span>
-            <span style={{ marginLeft: 10, fontSize: '0.7rem', color: '#4a7fa0' }}>AMD Ryzen 7 7735H  ·  {perf?.cpu_count ?? cores.length} logical processors</span>
+            <span style={{ marginLeft: 10, fontSize: '0.7rem', color: '#4a7fa0' }}>{cpuName}  ·  {perf?.cpu_count ?? cores.length} logical processors</span>
           </div>
           <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
             <Stat label="Overall" value={`${cpuTotal}%`}   color={cpuTotal > 75 ? '#ef4444' : cpuTotal > 40 ? '#f59e0b' : TM_LINE} />
@@ -144,7 +145,9 @@ export default function PerformancePanel({ visible = true }) {
               <div style={S.cardSub}>
                 {active
                   ? `Rayon uses all ${perf.cpu_count} cores — no GIL — true parallelism`
-                  : 'ThreadPoolExecutor — Python GIL caps parallel throughput'}
+                  : perf.rust_available
+                    ? 'ThreadPoolExecutor — Python GIL caps parallel throughput'
+                    : 'rust_core wheel not loaded — toggle disabled'}
               </div>
             </div>
             <button onClick={toggle} disabled={!perf.rust_available || toggling} style={{

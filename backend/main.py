@@ -544,10 +544,28 @@ def toggle_performance(req: PerformanceToggleRequest):
 @app.get("/api/performance/cpu")
 def get_cpu():
     """Real-time per-core CPU usage from the background 500ms sampler."""
+    # Try to get CPU brand string
+    try:
+        import platform
+        cpu_name = platform.processor() or "Unknown CPU"
+        # On Linux (Railway), platform.processor() is often empty — try cpuinfo
+        if not cpu_name or cpu_name == "Unknown CPU":
+            try:
+                with open("/proc/cpuinfo") as f:
+                    for line in f:
+                        if "model name" in line:
+                            cpu_name = line.split(":")[1].strip()
+                            break
+            except Exception:
+                pass
+    except Exception:
+        cpu_name = "Unknown CPU"
+
     return {
-        "cores": _state["cpu_cores"],
-        "total": _state["cpu_total"],
-        "count": len(_state["cpu_cores"]) or (os.cpu_count() or 1),
+        "cores":    _state["cpu_cores"],
+        "total":    _state["cpu_total"],
+        "count":    len(_state["cpu_cores"]) or (os.cpu_count() or 1),
+        "cpu_name": cpu_name,
     }
 
 
