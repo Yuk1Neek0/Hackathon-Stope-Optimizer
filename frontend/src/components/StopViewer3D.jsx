@@ -181,7 +181,7 @@ export default function StopViewer3D({ stopes }) {
   const [blockData,    setBlockData]    = useState(null)
   const [blockLoading, setBlockLoading] = useState(false)
   const [blockError,   setBlockError]   = useState(null)
-  const [minGrade,     setMinGrade]     = useState(2.0)
+  const [minGrade,     setMinGrade]     = useState(0.5)
   const [view,         setView]         = useState('3D')
   const [hovered,      setHovered]      = useState(null)   // instance index
   const [selected,     setSelected]     = useState(null)   // stope object
@@ -241,7 +241,8 @@ export default function StopViewer3D({ stopes }) {
 
   const hoveredStope = hovered !== null ? stopes?.[hovered] : null
 
-  if (!stopes || !stopes.length) {
+  // If no stopes AND not in Ore Body mode, show empty state
+  if ((!stopes || !stopes.length) && !showBlocks) {
     return (
       <div className="empty-state">
         <div className="empty-icon">⛏</div>
@@ -350,7 +351,7 @@ export default function StopViewer3D({ stopes }) {
         lineHeight: 1.5,
       }}>
         <div style={{ color: '#4b5563' }}>
-          {stopes.length.toLocaleString()} stopes
+          {(stopes?.length ?? 0).toLocaleString()} stopes
           {hoveredStope && <span style={{ color: '#f59e0b' }}> · {hoveredStope.stope_id}</span>}
         </div>
         <div>Left drag: rotate · Right drag: pan · Scroll: zoom · Click: details</div>
@@ -381,7 +382,7 @@ export default function StopViewer3D({ stopes }) {
         <AxisLabels radius={scene.radius * 0.9} />
 
         {/* Stope instanced mesh */}
-        {showStopes && (
+        {showStopes && stopes?.length > 0 && (
           <StopeMesh
             stopes={stopes}
             center={scene.center}
