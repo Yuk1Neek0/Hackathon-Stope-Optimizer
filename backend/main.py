@@ -25,9 +25,11 @@ from datetime import datetime
 
 import httpx
 import psutil
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response, ORJSONResponse
+from fastapi.responses import Response, ORJSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import numpy as np
@@ -123,6 +125,25 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ---------------------------------------------------------------------------
+# Serve built React frontend (production / Docker deployment)
+# In dev, Vite runs separately on :5173; in prod the built dist/ is served here.
+# ---------------------------------------------------------------------------
+_FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
+if _FRONTEND_DIST.exists():
+    app.mount("/assets", StaticFiles(directory=str(_FRONTEND_DIST / "assets")), name="assets")
+
+    @app.get("/", include_in_schema=False)
+    async def serve_root():
+        return FileResponse(str(_FRONTEND_DIST / "index.html"))
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        # Let /api/* routes fall through — this only fires for unmatched paths
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404)
+        return FileResponse(str(_FRONTEND_DIST / "index.html"))
 
 
 # ---------------------------------------------------------------------------

@@ -6,6 +6,7 @@ import ScenarioCompare   from './components/ScenarioCompare.jsx'
 import UploadPanel       from './components/UploadPanel.jsx'
 import GradeTonnageCurve from './components/GradeTonnageCurve.jsx'
 import PerformancePanel  from './components/PerformancePanel.jsx'
+import HelpPanel         from './components/HelpPanel.jsx'
 
 // SVG logo — diamond/ore crystal icon
 const Logo = () => (
@@ -19,7 +20,7 @@ const Logo = () => (
   </svg>
 )
 
-const TABS = ['3D View', 'Report Table', 'Compare Scenarios', 'Grade–Tonnage', 'Performance']
+const TABS = ['3D View', 'Report Table', 'Compare Scenarios', 'Grade–Tonnage', 'Performance', '? Help']
 
 const GOLD_FALLBACK_USD = 3300  // fallback if API unreachable
 
@@ -333,6 +334,7 @@ export default function App() {
             <div style={{ display: tab === 4 ? 'contents' : 'none' }}>
               <PerformancePanel visible={tab === 4} />
             </div>
+            {tab === 5 && <HelpPanel />}
           </div>
         </main>
       </div>

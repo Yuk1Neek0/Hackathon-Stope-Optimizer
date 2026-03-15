@@ -1,0 +1,24 @@
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Rust build artifacts (recompiled inside Docker)
+rust_core/target/
+
+# Python
+__pycache__/
+**/*.pyc
+.venv/
+venv/
+
+# Large data files — mount a volume or use /api/preload instead
+data/*.csv
+data/*.csv.gridcache/
+
+# Docs / dev files
+docs/
+*.md
+.git/
+.gitignore
+.vscode/
+.idea/
