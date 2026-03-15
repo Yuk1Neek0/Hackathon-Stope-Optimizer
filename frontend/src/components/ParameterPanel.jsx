@@ -194,7 +194,7 @@ function SectionLabel({ children }) {
   )
 }
 
-export default function ParameterPanel({ onRun, loading, summary, loadTime, goldPrice = 3200 }) {
+export default function ParameterPanel({ onRun, loading, summary, loadTime, goldPrice = 3200, modelStatus = 'ready' }) {
   const [cutoff, setCutoff] = useState(DEFAULT_CUTOFF)
   const [pillar, setPillar] = useState(0)
   const [zStart, setZStart] = useState('auto')
@@ -249,6 +249,10 @@ export default function ParameterPanel({ onRun, loading, summary, loadTime, gold
   })()
 
   const triggerRun = (econOverride = econ) => {
+    if (modelStatus === 'waiting' || modelStatus === 'loading') {
+      alert('No block model loaded.\nPlease upload a CSV file first using the "↑ Upload CSV" button in the top bar.')
+      return
+    }
     const effectiveCutoff = econOverride.use_nsv_filter ? 0 : cutoff
     onRun(
       effectiveCutoff,

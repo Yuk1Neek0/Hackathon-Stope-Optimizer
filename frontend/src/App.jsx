@@ -345,6 +345,7 @@ export default function App() {
             summary={summary}
             loadTime={loadTime}
             goldPrice={goldPrice}
+            modelStatus={status}
           />
         </aside>
 
