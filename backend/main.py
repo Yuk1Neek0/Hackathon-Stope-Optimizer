@@ -131,24 +131,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ---------------------------------------------------------------------------
-# Serve built React frontend (production / Docker deployment)
-# In dev, Vite runs separately on :5173; in prod the built dist/ is served here.
-# ---------------------------------------------------------------------------
-_FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
-if _FRONTEND_DIST.exists():
-    app.mount("/assets", StaticFiles(directory=str(_FRONTEND_DIST / "assets")), name="assets")
-
-    @app.get("/", include_in_schema=False)
-    async def serve_root():
-        return FileResponse(str(_FRONTEND_DIST / "index.html"))
-
-    @app.get("/{full_path:path}", include_in_schema=False)
-    async def serve_spa(full_path: str):
-        # Let /api/* routes fall through — this only fires for unmatched paths
-        if full_path.startswith("api/"):
-            raise HTTPException(status_code=404)
-        return FileResponse(str(_FRONTEND_DIST / "index.html"))
 
 
 # ---------------------------------------------------------------------------
@@ -607,3 +589,19 @@ def get_blocks(min_grade: float = 0.0):
         "y_min": y_min, "y_max": y_max,
         "z_min": z_min, "z_max": z_max,
     }
+
+
+# ---------------------------------------------------------------------------
+# Serve built React frontend — MUST be registered AFTER all /api/* routes
+# ---------------------------------------------------------------------------
+_FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
+if _FRONTEND_DIST.exists():
+    app.mount("/assets", StaticFiles(directory=str(_FRONTEND_DIST / "assets")), name="assets")
+
+    @app.get("/", include_in_schema=False)
+    async def serve_root():
+        return FileResponse(str(_FRONTEND_DIST / "index.html"))
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        return FileResponse(str(_FRONTEND_DIST / "index.html"))
