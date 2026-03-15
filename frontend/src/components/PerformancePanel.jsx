@@ -100,42 +100,41 @@ export default function PerformancePanel({ visible = true }) {
   const gridH   = ROWS * 86   // px per row
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'auto', background: TM_BG }}>
+    <div style={{ display: 'flex', height: '100%', background: TM_BG, overflow: 'hidden' }}>
 
-      {/* ── Task-Manager CPU grid (fixed, always visible) ────────────── */}
-      <div style={{ flexShrink: 0, padding: '10px 12px 0', display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {/* ── Left column: CPU grid ─────────────────────────────────────── */}
+      <div style={{ width: '55%', flexShrink: 0, display: 'flex', flexDirection: 'column', padding: '10px 8px 10px 12px', borderRight: `1px solid ${TM_BORD}`, overflow: 'hidden' }}>
 
         {/* Header bar */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexShrink: 0 }}>
           <div>
             <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#e2e8f0' }}>CPU</span>
-            <span style={{ marginLeft: 10, fontSize: '0.7rem', color: '#4a7fa0' }}>{cpuName}  ·  {perf?.cpu_count ?? cores.length} logical processors</span>
+            <span style={{ marginLeft: 8, fontSize: '0.65rem', color: '#4a7fa0' }}>{cpuName}  ·  {perf?.cpu_count ?? cores.length} cores</span>
           </div>
-          <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
             <Stat label="Overall" value={`${cpuTotal}%`}   color={cpuTotal > 75 ? '#ef4444' : cpuTotal > 40 ? '#f59e0b' : TM_LINE} />
             <Stat label="Mode"    value={active ? 'Rust' : 'Python'} color={active ? '#f59e0b' : '#60a5fa'} />
           </div>
         </div>
 
-        {/* Per-core canvas grid */}
-        <canvas
-          ref={gridCanvas}
-          style={{ width: '100%', height: gridH, display: 'block', borderRadius: 4, border: `1px solid ${TM_BORD}` }}
-        />
+        {/* Per-core canvas grid — fills remaining height */}
+        <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+          <canvas
+            ref={gridCanvas}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', borderRadius: 4, border: `1px solid ${TM_BORD}` }}
+          />
+        </div>
 
         {/* Grid legend */}
-        <div style={{ display: 'flex', gap: 16, paddingBottom: 6, fontSize: '0.63rem', color: '#2a5570', fontFamily: 'monospace' }}>
+        <div style={{ display: 'flex', gap: 12, paddingTop: 5, fontSize: '0.6rem', color: '#2a5570', fontFamily: 'monospace', flexShrink: 0 }}>
           <span>⬜ {HISTORY_LEN * CPU_POLL_MS / 1000}s window</span>
           <span>↑ 100%</span>
-          <span style={{ color: TM_LINE }}>── {cores.length} logical cores (C0–C{cores.length - 1})</span>
+          <span style={{ color: TM_LINE }}>── {cores.length} cores (C0–C{cores.length - 1})</span>
         </div>
       </div>
 
-      {/* ── Scrollable lower section ──────────────────────────────────── */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '0 12px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-
-        {/* Divider */}
-        <div style={{ height: 1, background: TM_BORD, marginTop: 4 }} />
+      {/* ── Right column: analysis (scrollable) ──────────────────────── */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '10px 12px 16px 10px', display: 'flex', flexDirection: 'column', gap: 12 }}>
 
         {/* Toggle */}
         {perf && (

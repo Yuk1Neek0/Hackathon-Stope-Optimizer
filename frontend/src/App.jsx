@@ -20,7 +20,7 @@ const Logo = () => (
   </svg>
 )
 
-const TABS = ['3D View', 'Report Table', 'Compare Scenarios', 'Grade–Tonnage', 'Performance', '? Help']
+const TABS = ['3D View', 'Report Table', 'Compare Scenarios', 'Grade–Tonnage', 'Performance']
 
 const GOLD_FALLBACK_USD = 3300  // fallback if API unreachable
 
@@ -35,6 +35,7 @@ export default function App() {
   const [goldPrice, setGoldPrice] = useState(GOLD_FALLBACK_USD)
   const [showUpload, setShowUpload] = useState(false)
   const [showDxfUpload, setShowDxfUpload] = useState(false)
+  const [showHelp, setShowHelp] = useState(false)
   const [dxfStatus, setDxfStatus] = useState(null)  // null | 'uploading' | 'done' | 'error'
 
   // Poll /api/status until model is loaded
@@ -170,6 +171,19 @@ export default function App() {
         </div>
         <div className="topbar-spacer" />
 
+        {/* Help button */}
+        <button
+          onClick={() => setShowHelp(true)}
+          style={{
+            background: '#f59e0b', border: 'none', borderRadius: 6,
+            color: '#0a0e1a', fontWeight: 700, fontSize: '0.75rem',
+            padding: '5px 12px', cursor: 'pointer', fontFamily: 'Inter, sans-serif',
+            letterSpacing: '0.02em',
+          }}
+        >
+          ? Help
+        </button>
+
         {/* Live gold price + NSV */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{ fontSize: '0.75rem', lineHeight: 1.3, textAlign: 'right' }}>
@@ -294,6 +308,33 @@ export default function App() {
         </div>
       )}
 
+      {/* Help modal */}
+      {showHelp && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 1000,
+          background: 'rgba(0,0,0,0.7)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}
+          onClick={e => { if (e.target === e.currentTarget) setShowHelp(false) }}
+        >
+          <div style={{
+            background: 'var(--surface)', border: '1px solid var(--border)',
+            borderRadius: 'var(--radius)',
+            width: 'min(92vw, 960px)', height: 'min(88vh, 700px)',
+            boxShadow: '0 8px 40px rgba(0,0,0,0.6)',
+            display: 'flex', flexDirection: 'column',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
+              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>? Help — OreVista Manual</span>
+              <button onClick={() => setShowHelp(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.2rem', lineHeight: 1 }}>✕</button>
+            </div>
+            <div style={{ flex: 1, overflow: 'hidden' }}>
+              <HelpPanel />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main layout */}
       <div className="main-content">
         {/* Sidebar — parameter panel */}
@@ -335,7 +376,6 @@ export default function App() {
             <div style={{ display: tab === 4 ? 'contents' : 'none' }}>
               <PerformancePanel visible={tab === 4} />
             </div>
-            {tab === 5 && <HelpPanel />}
           </div>
         </main>
       </div>
