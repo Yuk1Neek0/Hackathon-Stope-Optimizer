@@ -569,11 +569,32 @@ def get_cpu():
     }
 
 
+@app.get("/api/blocks/bounds")
+def get_blocks_bounds(min_grade: float = 0.0):
+    """Return only world bounds + counts (tiny JSON, used for camera setup)."""
+    _require_loaded()
+    g  = _state["grade_grid"]
+    xc = _state["x_coords"]
+    yc = _state["y_coords"]
+    zc = _state["z_coords"]
+    xi, yi, zi = np.where(g >= min_grade)
+    total = len(xi)
+    if total > 0:
+        return {
+            "count": total,
+            "x_min": float(xc[xi].min()), "x_max": float(xc[xi].max()),
+            "y_min": float(yc[yi].min()), "y_max": float(yc[yi].max()),
+            "z_min": float(zc[zi].min()), "z_max": float(zc[zi].max()),
+        }
+    return {"count": 0, "x_min": 0.0, "x_max": 0.0, "y_min": 0.0, "y_max": 0.0, "z_min": 0.0, "z_max": 0.0}
+
+
 @app.get("/api/blocks")
 def get_blocks(min_grade: float = 0.0):
-    """Raw block model data for ore-body overlay in the 3D viewer.
-    Capped at MAX_BLOCKS points via random subsampling to keep the browser responsive."""
-    MAX_BLOCKS = 200_000
+    """Raw block model data as packed binary Float32 for the 3D viewer.
+    Returns an octet-stream: [n(int32)] [x×n] [y×n] [z×n] [grade×n] all float32.
+    Capped at MAX_BLOCKS points via random subsampling."""
+    MAX_BLOCKS = 50_000   # 50k × 4 floats × 4 bytes = 800 KB vs ~15 MB JSON
     _require_loaded()
     g  = _state["grade_grid"]
     xc = _state["x_coords"]
@@ -581,33 +602,24 @@ def get_blocks(min_grade: float = 0.0):
     zc = _state["z_coords"]
 
     xi, yi, zi = np.where(g >= min_grade)
-
-    total = len(xi)
-
-    # Compute world bounds from ALL matching blocks (used by frontend for camera setup)
-    if total > 0:
-        x_min, x_max = float(xc[xi].min()), float(xc[xi].max())
-        y_min, y_max = float(yc[yi].min()), float(yc[yi].max())
-        z_min, z_max = float(zc[zi].min()), float(zc[zi].max())
-    else:
-        x_min = x_max = y_min = y_max = z_min = z_max = 0.0
+    total = int(len(xi))
 
     if total > MAX_BLOCKS:
         rng = np.random.default_rng(42)
         idx = rng.choice(total, MAX_BLOCKS, replace=False)
         xi, yi, zi = xi[idx], yi[idx], zi[idx]
 
-    return {
-        "x":        xc[xi].tolist(),
-        "y":        yc[yi].tolist(),
-        "z":        zc[zi].tolist(),
-        "grade":    g[xi, yi, zi].tolist(),
-        "count":    total,
-        "rendered": int(len(xi)),
-        "x_min": x_min, "x_max": x_max,
-        "y_min": y_min, "y_max": y_max,
-        "z_min": z_min, "z_max": z_max,
-    }
+    n = len(xi)
+    # Pack as binary: header (3× int32: total, rendered, reserved) + 4 float32 arrays
+    header = np.array([total, n, 0], dtype=np.int32)
+    payload = np.concatenate([
+        header.view(np.uint8),
+        xc[xi].astype(np.float32).view(np.uint8),
+        yc[yi].astype(np.float32).view(np.uint8),
+        zc[zi].astype(np.float32).view(np.uint8),
+        g[xi, yi, zi].astype(np.float32).view(np.uint8),
+    ])
+    return Response(content=payload.tobytes(), media_type="application/octet-stream")
 
 
 # ---------------------------------------------------------------------------

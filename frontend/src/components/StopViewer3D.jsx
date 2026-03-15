@@ -100,16 +100,19 @@ function HoverHighlight({ stope, center }) {
 function OreBlocks({ blockData, center }) {
   const geo = useMemo(() => {
     const n = blockData.x.length
+    // pos: interleave x/z/y directly into a new Float32Array (no .tolist() copy needed)
     const pos  = new Float32Array(n * 3)
     const cols = new Float32Array(n * 3)
-    const grades = blockData.grade
+    const grades = blockData.grade  // already Float32Array from binary fetch
     let minG = Infinity, maxG = -Infinity
     for (let i = 0; i < n; i++) { if (grades[i] < minG) minG = grades[i]; if (grades[i] > maxG) maxG = grades[i] }
     const col = new THREE.Color()
+    const cx = center.x, cy = center.y, cz = center.z
+    const bx = blockData.x, by = blockData.y, bz = blockData.z
     for (let i = 0; i < n; i++) {
-      pos[i*3]   = blockData.x[i] - center.x
-      pos[i*3+1] = blockData.z[i] - center.z   // elevation → Y
-      pos[i*3+2] = blockData.y[i] - center.y   // northing → Z
+      pos[i*3]   = bx[i] - cx
+      pos[i*3+1] = bz[i] - cz   // elevation → Y
+      pos[i*3+2] = by[i] - cy   // northing → Z
       gradeColor(grades[i], minG, maxG, col)
       cols[i*3] = col.r; cols[i*3+1] = col.g; cols[i*3+2] = col.b
     }
@@ -194,10 +197,22 @@ export default function StopViewer3D({ stopes }) {
     if (!showBlocks) return
     setBlockLoading(true)
     setBlockError(null)
-    fetch(`/api/blocks?min_grade=${minGrade}`)
-      .then(r => r.json())
-      .then(d => { setBlockData(d); setBlockLoading(false) })
-      .catch(e => { setBlockError(e.message); setBlockLoading(false) })
+    // Fetch binary buffer (50k × 4 floats × 4 bytes ≈ 800 KB vs ~15 MB JSON)
+    Promise.all([
+      fetch(`/api/blocks?min_grade=${minGrade}`).then(r => r.arrayBuffer()),
+      fetch(`/api/blocks/bounds?min_grade=${minGrade}`).then(r => r.json()),
+    ]).then(([buf, bounds]) => {
+      const i32 = new Int32Array(buf, 0, 3)
+      const total    = i32[0]
+      const rendered = i32[1]
+      const byteOff  = 12  // 3 × int32
+      const x = new Float32Array(buf, byteOff,                    rendered)
+      const y = new Float32Array(buf, byteOff + rendered * 4,     rendered)
+      const z = new Float32Array(buf, byteOff + rendered * 4 * 2, rendered)
+      const g = new Float32Array(buf, byteOff + rendered * 4 * 3, rendered)
+      setBlockData({ x, y, z, grade: g, count: total, rendered, ...bounds })
+      setBlockLoading(false)
+    }).catch(e => { setBlockError(e.message); setBlockLoading(false) })
   }, [showBlocks, minGrade])
 
   // Scene geometry — center and scale from stope bounds, with block data fallback
