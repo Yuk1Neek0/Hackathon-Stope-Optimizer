@@ -80,10 +80,11 @@ def _cpu_sampler():
 _sampler_thread = threading.Thread(target=_cpu_sampler, daemon=True, name="cpu-sampler")
 _sampler_thread.start()
 
-CSV_PATH = os.environ.get(
-    "BLOCK_MODEL_CSV",
-    os.path.join(os.path.dirname(__file__), "data", "Hackathon 2026 - Block Model.csv"),
-)
+_here = os.path.dirname(__file__)
+_default_csv = os.path.join(_here, "data", "Hackathon 2026 - Block Model.csv")
+if not os.path.exists(_default_csv):  # local dev: data/ is one level up from backend/
+    _default_csv = os.path.join(_here, "..", "data", "Hackathon 2026 - Block Model.csv")
+CSV_PATH = os.environ.get("BLOCK_MODEL_CSV", _default_csv)
 
 
 @asynccontextmanager
