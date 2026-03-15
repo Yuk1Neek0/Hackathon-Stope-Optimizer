@@ -56,8 +56,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY --from=rust-build /build/rust_core/target/wheels/ /tmp/wheels/
 RUN pip install --no-cache-dir /tmp/wheels/rust_core-*.whl && rm -rf /tmp/wheels
 
-# Backend source
-COPY backend/ ./backend/
+# Backend source — copy directly into /app so imports work as flat modules
+COPY backend/ .
 
 # Built frontend (React static files)
 COPY --from=frontend-build /app/frontend/dist/ ./frontend/dist/
@@ -68,5 +68,5 @@ RUN mkdir -p data
 # Expose port
 EXPOSE 8000
 
-# Start FastAPI
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Start FastAPI — run from /app so parser/optimizer/etc resolve as local modules
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

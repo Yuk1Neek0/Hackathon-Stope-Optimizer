@@ -130,7 +130,7 @@ app.add_middleware(
 # Serve built React frontend (production / Docker deployment)
 # In dev, Vite runs separately on :5173; in prod the built dist/ is served here.
 # ---------------------------------------------------------------------------
-_FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
+_FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
 if _FRONTEND_DIST.exists():
     app.mount("/assets", StaticFiles(directory=str(_FRONTEND_DIST / "assets")), name="assets")
 
