@@ -41,10 +41,10 @@ try:
     import rust_core as _rust_core
     _RUST = True
     log.info("rust_core loaded — DP running at native Rayon speed")
-except ImportError:
+except Exception as _e:
     _RUST = False
-    log.warning("rust_core not found — using Python/ThreadPool fallback. "
-                "Run build_rust.bat to enable the Rust accelerator.")
+    log.warning("rust_core not available (%s: %s) — Python/ThreadPool fallback active.",
+                type(_e).__name__, _e)
 
 # User-controlled flag: True = use Rust when available, False = force Python
 _use_rust: bool = True

@@ -27,8 +27,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 ENV PATH="/root/.cargo/bin:$PATH"
 
-# Install maturin
-RUN pip install --no-cache-dir "maturin>=1.5,<2.0"
+# Install maturin + same numpy as runtime so ABI matches
+RUN pip install --no-cache-dir "maturin>=1.5,<2.0" "numpy==2.2.1"
 
 WORKDIR /build/rust_core
 COPY rust_core/ .
