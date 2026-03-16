@@ -313,6 +313,7 @@ async def preload_model(payload: dict):
 async def upload_block_model(file: UploadFile = File(...)):
     """
     Accept a CSV block model upload, rebuild all grids, and replace _state.
+    Saves the file to disk so the binary grid cache can be reused on reload.
     The file must contain columns: XC, YC, ZC, AU, DENSITY.
     """
     if not file.filename.lower().endswith(".csv"):
@@ -324,12 +325,28 @@ async def upload_block_model(file: UploadFile = File(...)):
 
     try:
         data = await file.read()
-        t0 = time.perf_counter()
 
-        grade, density, xc, yc, zc = blk.load_block_model_from_bytes(data)
-        wag, tonnes, gold, waste, avg_den = opt.precompute_cached(grade, density, None)
+        # Save to data/ so precompute_cached can use the .gridcache binary cache
+        _here = os.path.dirname(__file__)
+        data_dir = os.path.join(_here, "data")
+        os.makedirs(data_dir, exist_ok=True)
+        saved_path = os.path.join(data_dir, file.filename)
+        with open(saved_path, "wb") as fh:
+            fh.write(data)
+        log.info("Saved uploaded CSV to %s (%d bytes)", saved_path, len(data))
 
-        elapsed = time.perf_counter() - t0
+        import asyncio
+        loop = asyncio.get_event_loop()
+
+        def _process():
+            t0 = time.perf_counter()
+            grade, density, xc, yc, zc = blk.load_block_model(saved_path)
+            wag, tonnes, gold, waste, avg_den = opt.precompute_cached(grade, density, saved_path)
+            return grade, density, xc, yc, zc, wag, tonnes, gold, waste, avg_den, time.perf_counter() - t0
+
+        grade, density, xc, yc, zc, wag, tonnes, gold, waste, avg_den, elapsed = \
+            await loop.run_in_executor(None, _process)
+
         log.info("Uploaded '%s' processed in %.2fs — grid %s",
                  file.filename, elapsed, wag.shape)
 
