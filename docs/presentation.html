@@ -196,7 +196,62 @@
     </div>
   </div>
 
-  <!-- ══ SLIDE 2 — Problem ════════════════════════════════════════════ -->
+  <!-- ══ SLIDE 2 — Hackathon Challenges ══════════════════════════════ -->
+  <div class="slide">
+    <div class="slide-label">Hackathon 2026 — What We Were Asked to Solve</div>
+    <h2>The Official Challenges</h2>
+
+    <div class="grid-2" style="gap:24px;">
+      <div style="display:flex; flex-direction:column; gap:14px;">
+
+        <div class="card card-gold">
+          <h3>Part 1 — Mandatory: Basic Stope Optimizer</h3>
+          <p>Given a block model, find the <strong>optimal set of non-overlapping stopes</strong> that maximises gold at or above a minimum cutoff of <span class="mono gold">10 g/t</span>.</p>
+          <div class="divider" style="margin:10px 0;"></div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.78rem;">
+            <div><span style="color:var(--muted);">Length (X)</span><br><span class="mono gold">20 m (4 blocks)</span></div>
+            <div><span style="color:var(--muted);">Thickness (Y)</span><br><span class="mono gold">5 m (1 block)</span></div>
+            <div><span style="color:var(--muted);">Height (Z)</span><br><span class="mono gold">30 m (6 blocks)</span></div>
+            <div><span style="color:var(--muted);">Min Cutoff</span><br><span class="mono gold">10 g/t Au</span></div>
+          </div>
+        </div>
+
+        <div class="card card-blue">
+          <h3>Part 2 — Economic Optimisation</h3>
+          <p>Go beyond grade — compute <strong>Net Smelter Value (NSV)</strong> per stope using real economic parameters: gold price, mining cost, processing cost, metallurgical recovery, dilution factor.</p>
+          <p style="margin-top:8px;">Implement <strong>Lane's Theory</strong> to derive breakeven, incremental, and marginal cutoff grades.</p>
+        </div>
+
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:14px;">
+
+        <div class="card" style="border-color:#a78bfa44;">
+          <h3 style="color:#a78bfa;">Part 3 — Scale & Performance</h3>
+          <p>Handle <strong>large block models</strong> efficiently. The judges will test with datasets far larger than the sample provided. Speed and memory efficiency matter.</p>
+          <div class="divider" style="margin:10px 0;"></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <span class="tag tag-gold">10.5M blocks — 88ms</span>
+            <span class="tag tag-green">36M blocks — 350ms</span>
+            <span class="tag tag-blue">500 MB tested</span>
+          </div>
+        </div>
+
+        <div class="card card-green">
+          <h3>Part 4 — Visualisation & Export</h3>
+          <p>Provide clear output for mine planners: <strong>3D stope viewer</strong>, grade-tonnage curves, exportable results in industry-standard formats (DXF for CAD, CSV for spreadsheets).</p>
+        </div>
+
+        <div class="card" style="border-color:#f59e0b44; background:#f59e0b08;">
+          <div style="font-size:0.7rem; color:var(--gold); font-weight:700; text-transform:uppercase; margin-bottom:6px;">Our Answer</div>
+          <p style="font-size:0.85rem; color:var(--text);">All four parts solved — plus Rust parallelism, live gold pricing, binary data transfer, and a 12-core to 48-core cloud deployment.</p>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 3 — Problem ════════════════════════════════════════════ -->
   <div class="slide">
     <div class="slide-label">The Problem</div>
     <h2>What is Stope Optimization?</h2>
