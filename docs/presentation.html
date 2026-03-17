@@ -235,37 +235,37 @@
 <!-- ═══════════════════════════════════ SLIDE 2: PROBLEM ═══════════════════════════════════ -->
 <div class="slide" id="s1">
   <div class="tag">The Problem</div>
-  <h2>Underground mining wastes value<br>without smart stope planning</h2>
+  <h2>Choosing where to mine is slow,<br>expensive, and often suboptimal</h2>
 
-  <div class="two-col" style="margin-top:28px;">
+  <div class="two-col" style="margin-top:24px;">
     <div>
       <div class="problem-box">
         <h3>What is a stope?</h3>
-        <p class="sub small" style="margin-top:6px;">A fixed-size underground excavation cavity.<br>
-        Per hackathon spec: <em>20 m × 5 m × 30 m</em><br>
-        Minimum grade: <em>10 g/t Au</em></p>
+        <p class="sub small" style="margin-top:6px;">A fixed-size underground cavity blasted to extract ore.<br>
+        Per hackathon spec: <em>20 m × 5 m × 30 m</em> — Minimum grade: <em>10 g/t Au</em></p>
       </div>
-      <ul class="bullets" style="margin-top:20px;">
-        <li data-icon="❌">Block models contain <strong>hundreds of thousands</strong> of cells — impossible to evaluate manually</li>
-        <li data-icon="❌">Stopes cannot overlap — requires a <strong>combinatorial search</strong></li>
-        <li data-icon="❌">Existing tools: slow, expensive, no real-time feedback</li>
-        <li data-icon="✅"><em>OreVista solves this in under 100 ms</em> on 430,500 blocks</li>
+      <ul class="bullets" style="margin-top:18px;">
+        <li data-icon="❌"><strong>Software like Datamine or Vulcan costs $50K–$200K/year</strong> — out of reach for junior miners and consultants</li>
+        <li data-icon="❌">Existing tools require <strong>days of setup</strong> per scenario — no interactive what-if analysis</li>
+        <li data-icon="❌">Stopes must be <strong>non-overlapping</strong> with valid pillars — a hard combinatorial constraint that brute-force can't solve at scale</li>
+        <li data-icon="❌">No live economic feedback — engineers guess cutoff grade, then re-run overnight</li>
+        <li data-icon="✅"><em>OreVista: browser-based, free, 88 ms on 430K blocks, live NSV updates</em></li>
       </ul>
     </div>
     <div>
-      <div class="card" style="padding:22px;">
+      <div class="card" style="padding:20px; margin-bottom:14px;">
         <h3>Hackathon Requirements</h3>
-        <table style="width:100%; margin-top:12px; font-size:0.82rem; border-collapse:collapse;">
+        <table style="width:100%; margin-top:10px; font-size:0.82rem; border-collapse:collapse;">
           <tr><td style="color:var(--muted); padding:6px 0; border-bottom:1px solid var(--border);">Stope Length (X)</td><td style="color:var(--gold); text-align:right; border-bottom:1px solid var(--border);">20 m (4 blocks)</td></tr>
           <tr><td style="color:var(--muted); padding:6px 0; border-bottom:1px solid var(--border);">Stope Thickness (Y)</td><td style="color:var(--gold); text-align:right; border-bottom:1px solid var(--border);">5 m (1 block)</td></tr>
           <tr><td style="color:var(--muted); padding:6px 0; border-bottom:1px solid var(--border);">Stope Height (Z)</td><td style="color:var(--gold); text-align:right; border-bottom:1px solid var(--border);">30 m (6 blocks)</td></tr>
           <tr><td style="color:var(--muted); padding:6px 0; border-bottom:1px solid var(--border);">Min Cutoff Grade</td><td style="color:var(--gold); text-align:right; border-bottom:1px solid var(--border);">10 g/t Au</td></tr>
           <tr><td style="color:var(--muted); padding:6px 0;">Block Size</td><td style="color:var(--gold); text-align:right;">5 m × 5 m × 5 m</td></tr>
         </table>
-        <div style="margin-top:16px; padding:10px 14px; background:#0a1628; border-radius:6px; font-size:0.8rem; color:var(--muted); line-height:1.6;">
-          <em>WAG</em> = Σ(density × grade) / Σ(density)<br>
-          <em>NSV</em> = oz × (1−dilution) × recovery × Au_price − cost
-        </div>
+      </div>
+      <div class="card green" style="padding:16px;">
+        <h3>Our approach</h3>
+        <p class="sub small" style="margin-top:6px;">Upload any block model CSV → get the <em>globally optimal</em> non-overlapping stope layout in milliseconds — with full economic analysis, 3D visualisation, and DXF export. Free, open source, runs in any browser.</p>
       </div>
     </div>
   </div>
