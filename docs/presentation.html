@@ -19,805 +19,615 @@
     --green:   #10b981;
     --blue:    #3b82f6;
     --pink:    #ec4899;
+    --rust:    #f97316;
     --mono:    'JetBrains Mono', 'Fira Code', monospace;
   }
 
+  html { font-size: 1.15vw; }
   html, body { height: 100%; background: var(--bg); color: var(--text);
     font-family: 'Inter', 'Segoe UI', sans-serif; overflow: hidden; }
 
-  /* ── Slide container ── */
   #deck { width: 100vw; height: 100vh; position: relative; }
 
   .slide {
     position: absolute; inset: 0;
     display: none; flex-direction: column;
-    padding: 52px 64px 40px;
-    opacity: 0; transition: opacity 0.3s;
+    padding: 3.2rem 5rem 5rem;
   }
   .slide.active { display: flex; }
-  .slide.visible { opacity: 1; }
+  .slide.visible { display: flex; }
 
-  /* ── Navigation ── */
+  /* ── Nav ── */
   #nav {
-    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-    display: flex; align-items: center; gap: 16px; z-index: 100;
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 14px; z-index: 100;
     background: #0d182acc; border: 1px solid var(--border);
-    padding: 10px 20px; border-radius: 40px; backdrop-filter: blur(8px);
+    padding: 8px 18px; border-radius: 40px; backdrop-filter: blur(8px);
   }
   #nav button {
     background: none; border: 1px solid var(--border); color: var(--muted);
-    border-radius: 6px; padding: 6px 16px; cursor: pointer; font-size: 0.8rem;
+    border-radius: 6px; padding: 5px 14px; cursor: pointer; font-size: 0.78rem;
     transition: all 0.15s;
   }
   #nav button:hover { border-color: var(--gold); color: var(--gold); }
-  #slide-count { font-size: 0.78rem; color: var(--muted); font-family: var(--mono); min-width: 60px; text-align: center; }
+  #slide-count { font-size: 0.75rem; color: var(--muted); font-family: var(--mono); min-width: 56px; text-align: center; }
 
-  /* ── Keyboard hint ── */
-  #hint { position: fixed; bottom: 24px; right: 32px; font-size: 0.68rem;
-    color: #2a4060; font-family: var(--mono); }
+  /* progress dots */
+  #dots { display: flex; gap: 6px; align-items: center; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border); transition: background 0.2s; cursor: pointer; }
+  .dot.on { background: var(--gold); }
+
+  #hint { position: fixed; bottom: 22px; right: 28px; font-size: 0.64rem;
+    color: #1e3050; font-family: var(--mono); }
+
+  /* ── Timer bar ── */
+  #timer-bar {
+    position: fixed; top: 0; left: 0; height: 3px;
+    background: var(--gold); width: 0%; transition: width 0.5s linear;
+    z-index: 200;
+  }
+  #timer-label {
+    position: fixed; top: 8px; right: 16px; font-size: 0.68rem;
+    color: var(--muted); font-family: var(--mono); z-index: 200;
+  }
+  #timer-label.warn { color: #ef4444; }
 
   /* ── Typography ── */
-  .slide-label {
-    font-size: 0.65rem; font-weight: 700; letter-spacing: 0.12em;
-    color: var(--gold); text-transform: uppercase; margin-bottom: 12px;
+  .tag {
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--gold); margin-bottom: 12px;
+    font-family: var(--mono);
   }
-  h1 { font-size: 3.2rem; font-weight: 800; line-height: 1.1; }
-  h2 { font-size: 2rem; font-weight: 700; color: var(--text); margin-bottom: 24px; }
-  h3 { font-size: 1.1rem; font-weight: 600; color: var(--gold); margin-bottom: 8px; }
-  p  { font-size: 0.92rem; color: var(--muted); line-height: 1.7; }
-  .gold { color: var(--gold); }
-  .green { color: var(--green); }
-  .blue { color: var(--blue); }
-  .mono { font-family: var(--mono); }
+  h1 { font-size: 4.2rem; font-weight: 800; line-height: 1.1; }
+  h2 { font-size: 2.6rem; font-weight: 700; line-height: 1.2; }
+  h3 { font-size: 1.25rem; font-weight: 600; color: var(--gold); margin-bottom: 6px; }
+  .sub { font-size: 1.1rem; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+  .small { font-size: 0.92rem; }
 
-  /* ── Cards ── */
+  em { color: var(--gold); font-style: normal; }
+  strong { color: #fff; }
+
+  /* ── Cards / grid ── */
+  .grid { display: grid; gap: 16px; margin-top: 24px; }
+  .g2 { grid-template-columns: 1fr 1fr; }
+  .g3 { grid-template-columns: 1fr 1fr 1fr; }
+  .g4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+
   .card {
     background: var(--card); border: 1px solid var(--border);
-    border-radius: 12px; padding: 20px 24px;
+    border-radius: 10px; padding: 18px 20px;
   }
-  .card-gold { border-color: #f59e0b44; }
-  .card-green { border-color: #10b98144; }
-  .card-blue  { border-color: #3b82f644; }
+  .card.accent { border-color: var(--gold); }
+  .card.green  { border-color: var(--green); }
+  .card.blue   { border-color: var(--blue); }
+  .card.rust   { border-color: var(--rust); }
 
-  /* ── Grid layouts ── */
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
-  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-
-  /* ── Stat block ── */
-  .stat { text-align: center; }
-  .stat-num { font-size: 2.4rem; font-weight: 800; color: var(--gold); font-family: var(--mono); line-height: 1; }
-  .stat-label { font-size: 0.72rem; color: var(--muted); margin-top: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
-
-  /* ── Code block ── */
-  .code {
-    background: #05101c; border: 1px solid var(--border); border-radius: 8px;
-    padding: 14px 18px; font-family: var(--mono); font-size: 0.78rem;
-    color: #a5d6fa; line-height: 1.7; overflow: hidden;
+  .big-num {
+    font-size: 3.2rem; font-weight: 800; line-height: 1;
+    font-family: var(--mono);
   }
-  .code .kw  { color: #c792ea; }
-  .code .fn  { color: #82aaff; }
-  .code .str { color: #c3e88d; }
-  .code .cmt { color: #546e7a; font-style: italic; }
-  .code .num { color: var(--gold); }
+  .big-num.gold  { color: var(--gold); }
+  .big-num.green { color: var(--green); }
+  .big-num.blue  { color: var(--blue); }
+  .big-num.rust  { color: var(--rust); }
+  .label { font-size: 0.72rem; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+  /* ── Bullet list ── */
+  .bullets { list-style: none; margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .bullets li { display: flex; align-items: flex-start; gap: 12px; font-size: 1.05rem; line-height: 1.6; }
+  .bullets li::before { content: attr(data-icon); font-size: 1.1rem; flex-shrink: 0; margin-top: 1px; }
 
   /* ── Pipeline ── */
-  .pipeline { display: flex; align-items: center; gap: 0; flex-wrap: nowrap; }
-  .pipe-box {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: 10px; padding: 14px 16px; text-align: center; flex: 1;
+  .pipeline { display: flex; align-items: center; gap: 0; margin-top: 28px; flex-wrap: nowrap; }
+  .pipe-step {
+    flex: 1; background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 12px; text-align: center;
+    position: relative;
   }
-  .pipe-box .label { font-size: 0.62rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
-  .pipe-box .name  { font-size: 0.82rem; font-weight: 700; color: var(--text); }
-  .pipe-box .time  { font-size: 0.68rem; color: var(--green); font-family: var(--mono); margin-top: 4px; }
-  .pipe-arrow { font-size: 1.2rem; color: var(--border); padding: 0 6px; flex-shrink: 0; }
+  .pipe-step .pipe-num { font-size: 0.62rem; color: var(--muted); font-family: var(--mono); margin-bottom: 4px; }
+  .pipe-step .pipe-name { font-size: 0.85rem; font-weight: 700; color: var(--gold); }
+  .pipe-step .pipe-detail { font-size: 0.68rem; color: var(--muted); margin-top: 4px; }
+  .pipe-arrow { color: var(--border); font-size: 1.2rem; padding: 0 6px; flex-shrink: 0; }
 
-  /* ── Speed table ── */
-  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-  th { padding: 8px 12px; text-align: left; color: var(--muted); font-weight: 500;
-    font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em;
-    border-bottom: 1px solid var(--border); }
-  td { padding: 8px 12px; border-bottom: 1px solid #0d1829; }
-  tr:last-child td { border-bottom: none; }
-  .tr-highlight td { background: #f59e0b0d; }
-  .tr-highlight td:first-child { border-left: 2px solid var(--gold); }
+  /* ── Perf table ── */
+  .perf-table { width: 100%; border-collapse: collapse; margin-top: 22px; font-size: 0.88rem; }
+  .perf-table th { text-align: left; color: var(--muted); font-size: 0.7rem; text-transform: uppercase;
+    letter-spacing: 0.08em; padding: 6px 12px; border-bottom: 1px solid var(--border); }
+  .perf-table td { padding: 10px 12px; border-bottom: 1px solid #0d1829; }
+  .perf-table tr.highlight td { background: #111f33; }
+  .perf-table tr.highlight td:first-child { border-left: 3px solid var(--gold); }
+  .bar-cell { display: flex; align-items: center; gap: 8px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--gold); }
 
-  /* ── Progress bar ── */
-  .bar-wrap { background: #0d1829; border-radius: 4px; height: 8px; overflow: hidden; }
-  .bar-fill  { height: 100%; border-radius: 4px; background: var(--gold); transition: width 1s ease; }
-
-  /* ── Tag pills ── */
-  .tag {
-    display: inline-block; padding: 3px 10px; border-radius: 20px;
-    font-size: 0.68rem; font-weight: 600; margin: 3px;
+  /* ── Code snippet ── */
+  .code-block {
+    background: #07101c; border: 1px solid var(--border); border-radius: 8px;
+    padding: 16px 20px; font-family: var(--mono); font-size: 0.78rem;
+    line-height: 1.7; color: #94a3b8; margin-top: 16px;
   }
-  .tag-gold  { background: #f59e0b22; color: var(--gold);  border: 1px solid #f59e0b44; }
-  .tag-green { background: #10b98122; color: var(--green); border: 1px solid #10b98144; }
-  .tag-blue  { background: #3b82f622; color: var(--blue);  border: 1px solid #3b82f644; }
-  .tag-pink  { background: #ec489922; color: var(--pink);  border: 1px solid #ec489944; }
+  .code-block .k  { color: #60a5fa; }
+  .code-block .fn { color: #a78bfa; }
+  .code-block .s  { color: #34d399; }
+  .code-block .c  { color: #475569; }
+  .code-block .em { color: var(--gold); font-style: normal; }
 
-  /* ── Title slide decorations ── */
-  .bg-glow {
-    position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.12; pointer-events: none;
+  /* ── Cover ── */
+  .cover-bg {
+    position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0;
+  }
+  .cover-bg svg { width: 100%; height: 100%; opacity: 0.06; }
+  .cover-content { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; }
+
+  /* ── Stope diagram ── */
+  .stope-diagram { display: flex; gap: 24px; align-items: flex-start; margin-top: 20px; }
+  .stope-visual {
+    display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px;
+    width: 260px; flex-shrink: 0;
+  }
+  .block { width: 100%; aspect-ratio: 1; border-radius: 2px; }
+  .block.ore    { background: #f59e0b; }
+  .block.ore-hi { background: #fbbf24; }
+  .block.waste  { background: #1a3045; }
+  .block.stope  { background: #3b82f6; border: 1px solid #60a5fa; }
+
+  /* ── URL callout ── */
+  .url-box {
+    background: #0a1628; border: 1px solid var(--gold); border-radius: 10px;
+    padding: 16px 24px; font-family: var(--mono); font-size: 0.9rem;
+    color: var(--gold); display: inline-flex; align-items: center; gap: 10px;
+    margin-top: 20px;
   }
 
-  /* ── Divider ── */
-  .divider { height: 1px; background: var(--border); margin: 16px 0; }
+  /* two-col layout */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 22px; }
+  .two-col-3 { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 28px; margin-top: 22px; }
 
-  /* ── Flex helpers ── */
-  .flex { display: flex; }
-  .gap-4 { gap: 16px; }
-  .gap-6 { gap: 24px; }
-  .items-center { align-items: center; }
-  .flex-1 { flex: 1; }
-  .mt-2 { margin-top: 8px; }
-  .mt-3 { margin-top: 12px; }
-  .mt-4 { margin-top: 16px; }
-  .mb-1 { margin-bottom: 4px; }
+  /* icon row */
+  .icon-row { display: flex; gap: 18px; margin-top: 20px; flex-wrap: wrap; }
+  .icon-chip {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 16px; font-size: 0.82rem; display: flex; align-items: center; gap: 8px;
+  }
 
-  /* ── Slide-specific ── */
-  #s-title { justify-content: center; align-items: flex-start; }
-  .title-sub { font-size: 1.1rem; color: var(--muted); margin-top: 14px; line-height: 1.6; max-width: 600px; }
-  .title-team { margin-top: 40px; font-size: 0.8rem; color: #334155; }
-
-  .bullet { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
-  .bullet-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); margin-top: 8px; flex-shrink: 0; }
-  .bullet p { color: var(--text); font-size: 0.9rem; }
-  .bullet span { color: var(--muted); font-size: 0.82rem; }
+  /* problem highlight */
+  .problem-box {
+    background: #1a0a0a; border: 1px solid #7f1d1d; border-radius: 10px;
+    padding: 18px 22px; margin-top: 18px;
+  }
+  .problem-box h3 { color: #f87171; }
 </style>
 </head>
 <body>
 
+<div id="timer-bar"></div>
+<div id="timer-label">5:00</div>
+
 <div id="deck">
 
-  <!-- ══ SLIDE 1 — Title ══════════════════════════════════════════════ -->
-  <div class="slide" id="s-title">
-    <div class="bg-glow" style="width:500px;height:500px;background:var(--gold);top:-100px;left:-100px;"></div>
-    <div class="bg-glow" style="width:400px;height:400px;background:var(--blue);bottom:0;right:0;"></div>
-
-    <div style="margin-top: auto; margin-bottom: auto;">
-      <div class="slide-label">Hackathon 2026 — Stope Optimizer</div>
-      <h1>Ore<span class="gold">Vista</span></h1>
-      <p class="title-sub">
-        An underground gold mine stope optimizer — from a 500 MB block model<br>
-        to an optimal stope schedule in <span class="gold" style="font-weight:700;">under 600 ms</span>.
-      </p>
-
-      <div style="display:flex; gap:12px; margin-top:32px; flex-wrap:wrap;">
-        <span class="tag tag-gold">React 18 + Three.js</span>
-        <span class="tag tag-blue">Python FastAPI</span>
-        <span class="tag tag-pink">Rust + Rayon</span>
-        <span class="tag tag-green">PyO3 / maturin</span>
-        <span class="tag tag-gold">Dynamic Programming</span>
-        <span class="tag tag-green">20× speedup</span>
-      </div>
-
-      <div class="title-team">See Your Gold. Mine Smarter.</div>
+<!-- ═══════════════════════════════════ SLIDE 1: COVER ═══════════════════════════════════ -->
+<div class="slide" id="s0">
+  <div class="cover-bg">
+    <svg viewBox="0 0 1400 800" xmlns="http://www.w3.org/2000/svg">
+      <!-- hex grid background -->
+      <defs><pattern id="hex" x="0" y="0" width="60" height="52" patternUnits="userSpaceOnUse">
+        <polygon points="15,2 45,2 58,26 45,50 15,50 2,26" fill="none" stroke="#f59e0b" stroke-width="0.8"/>
+      </pattern></defs>
+      <rect width="1400" height="800" fill="url(#hex)"/>
+    </svg>
+  </div>
+  <div class="cover-content" style="justify-content:center; gap:12px;">
+    <div class="tag">Hackathon 2026 · Underground Mine Optimization</div>
+    <h1 style="font-size:4rem;">⛏ OreVista</h1>
+    <p style="font-size:1.4rem; color:var(--muted); max-width:640px; line-height:1.55;">
+      <em>See Your Gold. Mine Smarter.</em><br>
+      AI-powered stope shape optimizer for underground gold mines — from block model to optimal extraction plan in milliseconds.
+    </p>
+    <div class="url-box">🌐 hackathon-stope-optimizer-production.up.railway.app</div>
+    <div class="icon-row" style="margin-top:28px;">
+      <div class="icon-chip">⚡ Rust + Rayon</div>
+      <div class="icon-chip">🐍 Python / FastAPI</div>
+      <div class="icon-chip">⚛️ React + Three.js</div>
+      <div class="icon-chip">🚂 Deployed on Railway</div>
     </div>
   </div>
+</div>
 
-  <!-- ══ SLIDE 2 — Hackathon Challenges ══════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">Hackathon 2026 — What We Were Asked to Solve</div>
-    <h2>The Official Challenges</h2>
+<!-- ═══════════════════════════════════ SLIDE 2: PROBLEM ═══════════════════════════════════ -->
+<div class="slide" id="s1">
+  <div class="tag">The Problem</div>
+  <h2>Underground mining wastes value<br>without smart stope planning</h2>
 
-    <div class="grid-2" style="gap:24px;">
-      <div style="display:flex; flex-direction:column; gap:14px;">
-
-        <div class="card card-gold">
-          <h3>Part 1 — Mandatory: Basic Stope Optimizer</h3>
-          <p>Given a block model, find the <strong>optimal set of non-overlapping stopes</strong> that maximises gold at or above a minimum cutoff of <span class="mono gold">10 g/t</span>.</p>
-          <div class="divider" style="margin:10px 0;"></div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.78rem;">
-            <div><span style="color:var(--muted);">Length (X)</span><br><span class="mono gold">20 m (4 blocks)</span></div>
-            <div><span style="color:var(--muted);">Thickness (Y)</span><br><span class="mono gold">5 m (1 block)</span></div>
-            <div><span style="color:var(--muted);">Height (Z)</span><br><span class="mono gold">30 m (6 blocks)</span></div>
-            <div><span style="color:var(--muted);">Min Cutoff</span><br><span class="mono gold">10 g/t Au</span></div>
-          </div>
-        </div>
-
-        <div class="card card-blue">
-          <h3>Part 2 — Economic Optimisation</h3>
-          <p>Go beyond grade — compute <strong>Net Smelter Value (NSV)</strong> per stope using real economic parameters: gold price, mining cost, processing cost, metallurgical recovery, dilution factor.</p>
-          <p style="margin-top:8px;">Implement <strong>Lane's Theory</strong> to derive breakeven, incremental, and marginal cutoff grades.</p>
-        </div>
-
+  <div class="two-col" style="margin-top:28px;">
+    <div>
+      <div class="problem-box">
+        <h3>What is a stope?</h3>
+        <p class="sub small" style="margin-top:6px;">A fixed-size underground excavation cavity.<br>
+        Per hackathon spec: <em>20 m × 5 m × 30 m</em><br>
+        Minimum grade: <em>10 g/t Au</em></p>
       </div>
-
-      <div style="display:flex; flex-direction:column; gap:14px;">
-
-        <div class="card" style="border-color:#a78bfa44;">
-          <h3 style="color:#a78bfa;">Part 3 — Scale & Performance</h3>
-          <p>Handle <strong>large block models</strong> efficiently. The judges will test with datasets far larger than the sample provided. Speed and memory efficiency matter.</p>
-          <div class="divider" style="margin:10px 0;"></div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <span class="tag tag-gold">10.5M blocks — 88ms</span>
-            <span class="tag tag-green">36M blocks — 350ms</span>
-            <span class="tag tag-blue">500 MB tested</span>
-          </div>
-        </div>
-
-        <div class="card card-green">
-          <h3>Part 4 — Visualisation & Export</h3>
-          <p>Provide clear output for mine planners: <strong>3D stope viewer</strong>, grade-tonnage curves, exportable results in industry-standard formats (DXF for CAD, CSV for spreadsheets).</p>
-        </div>
-
-        <div class="card" style="border-color:#f59e0b44; background:#f59e0b08;">
-          <div style="font-size:0.7rem; color:var(--gold); font-weight:700; text-transform:uppercase; margin-bottom:6px;">Our Answer</div>
-          <p style="font-size:0.85rem; color:var(--text);">All four parts solved — plus Rust parallelism, live gold pricing, binary data transfer, and a 12-core to 48-core cloud deployment.</p>
-        </div>
-
-      </div>
+      <ul class="bullets" style="margin-top:20px;">
+        <li data-icon="❌">Block models contain <strong>hundreds of thousands</strong> of cells — impossible to evaluate manually</li>
+        <li data-icon="❌">Stopes cannot overlap — requires a <strong>combinatorial search</strong></li>
+        <li data-icon="❌">Existing tools: slow, expensive, no real-time feedback</li>
+        <li data-icon="✅"><em>OreVista solves this in under 100 ms</em> on 430,500 blocks</li>
+      </ul>
     </div>
-  </div>
-
-  <!-- ══ SLIDE 3 — Problem ════════════════════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">The Problem</div>
-    <h2>What is Stope Optimization?</h2>
-
-    <div class="grid-2" style="gap:28px;">
-      <div>
-        <div class="bullet">
-          <div class="bullet-dot"></div>
-          <div><p><strong>A stope</strong> is a fixed-size ore extraction block in an underground mine.</p><span>20m long × 5m thick × 30m tall (4×1×6 blocks at 5m grid)</span></div>
-        </div>
-        <div class="bullet">
-          <div class="bullet-dot"></div>
-          <div><p><strong>The challenge:</strong> Given millions of ore blocks, choose which stopes to mine to maximise total gold value.</p></div>
-        </div>
-        <div class="bullet">
-          <div class="bullet-dot"></div>
-          <div><p><strong>Constraints:</strong> Stopes can't overlap. A minimum pillar gap must be maintained between adjacent stopes.</p></div>
-        </div>
-        <div class="bullet">
-          <div class="bullet-dot"></div>
-          <div><p><strong>Cutoff grade:</strong> Only mine stopes where WAG ≥ 10 g/t Au — below this, it's uneconomic.</p></div>
-        </div>
-      </div>
-
-      <div style="display:flex; flex-direction:column; gap:14px;">
-        <div class="card card-gold">
-          <h3 style="margin-bottom:6px;">Input</h3>
-          <p>Block model CSV — millions of 5m cubes, each with XYZ coordinates, gold grade (g/t), and density (t/m³).</p>
-        </div>
-        <div class="card card-green">
-          <h3 style="margin-bottom:6px;">Output</h3>
-          <p>Optimal set of non-overlapping stopes with grade, tonnes, NSV, and 3D coordinates — ready for mine planning.</p>
-        </div>
-        <div class="card" style="border-color:#a78bfa44;">
-          <div style="font-size:0.75rem; color:#a78bfa; font-weight:700; margin-bottom:4px;">WAG FORMULA</div>
-          <div class="mono" style="font-size:0.88rem; color:var(--text);">WAG = Σ(grade × density) / Σ density</div>
+    <div>
+      <div class="card" style="padding:22px;">
+        <h3>Hackathon Requirements</h3>
+        <table style="width:100%; margin-top:12px; font-size:0.82rem; border-collapse:collapse;">
+          <tr><td style="color:var(--muted); padding:6px 0; border-bottom:1px solid var(--border);">Stope Length (X)</td><td style="color:var(--gold); text-align:right; border-bottom:1px solid var(--border);">20 m (4 blocks)</td></tr>
+          <tr><td style="color:var(--muted); padding:6px 0; border-bottom:1px solid var(--border);">Stope Thickness (Y)</td><td style="color:var(--gold); text-align:right; border-bottom:1px solid var(--border);">5 m (1 block)</td></tr>
+          <tr><td style="color:var(--muted); padding:6px 0; border-bottom:1px solid var(--border);">Stope Height (Z)</td><td style="color:var(--gold); text-align:right; border-bottom:1px solid var(--border);">30 m (6 blocks)</td></tr>
+          <tr><td style="color:var(--muted); padding:6px 0; border-bottom:1px solid var(--border);">Min Cutoff Grade</td><td style="color:var(--gold); text-align:right; border-bottom:1px solid var(--border);">10 g/t Au</td></tr>
+          <tr><td style="color:var(--muted); padding:6px 0;">Block Size</td><td style="color:var(--gold); text-align:right;">5 m × 5 m × 5 m</td></tr>
+        </table>
+        <div style="margin-top:16px; padding:10px 14px; background:#0a1628; border-radius:6px; font-size:0.8rem; color:var(--muted); line-height:1.6;">
+          <em>WAG</em> = Σ(density × grade) / Σ(density)<br>
+          <em>NSV</em> = oz × (1−dilution) × recovery × Au_price − cost
         </div>
       </div>
     </div>
   </div>
+</div>
 
-  <!-- ══ SLIDE 3 — Demo / App Overview ═══════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">The Solution</div>
-    <h2>OreVista — Live Application</h2>
+<!-- ═══════════════════════════════════ SLIDE 3: DEMO / FEATURES ═══════════════════════════════════ -->
+<div class="slide" id="s2">
+  <div class="tag">What OreVista Does</div>
+  <h2>From CSV to optimal mine plan<br>in one click</h2>
 
-    <div class="grid-2" style="gap:24px;">
-      <div style="display:flex; flex-direction:column; gap:14px;">
-        <div class="card card-gold">
-          <h3>3D Stope Viewer</h3>
-          <p>WebGL-powered interactive viewer. Rotate, zoom, click any stope for detailed metrics. Grade heatmap + ore body overlay.</p>
-        </div>
-        <div class="card card-blue">
-          <h3>Parameter Panel</h3>
-          <p>Cutoff grade, pillar width, Z-level offset, full economic model (mining cost, smelter recovery, gold price).</p>
-        </div>
-        <div class="card card-green">
-          <h3>Report + Export</h3>
-          <p>Tabular stope report, grade-tonnage curve, scenario comparison. Export to DXF or CSV for mine planning software.</p>
-        </div>
-      </div>
-
-      <div style="display:flex; flex-direction:column; gap:14px;">
-        <div class="card" style="border-color:#ec489944;">
-          <h3 style="color:var(--pink);">Performance Monitor</h3>
-          <p>Task-Manager style per-core CPU chart (live 600ms poll). Rust vs Python toggle, runtime history, step breakdown charts.</p>
-        </div>
-        <div class="card">
-          <h3>Live Gold Price</h3>
-          <p>Real-time Au spot price via backend proxy. All NSV calculations use live data. Fallback to $3,300/oz if API unreachable.</p>
-        </div>
-        <div class="card card-gold">
-          <h3>Deployed Online</h3>
-          <p>Railway.app — Docker multi-stage build (Node → Rust wheel → Python runtime). FastAPI serves React SPA + REST API on one container.</p>
-          <div class="mono" style="font-size:0.68rem; color:var(--muted); margin-top:8px;">hackathon-stope-optimizer-production.up.railway.app</div>
-        </div>
-      </div>
+  <div class="grid g3" style="margin-top:24px;">
+    <div class="card accent">
+      <h3>🗺 3D Ore Body Viewer</h3>
+      <p class="sub small">WebGL heatmap of block grades. Click any stope to see WAG, NSV, tonnes. Rotate/zoom freely.</p>
+    </div>
+    <div class="card green">
+      <h3>📊 Report & Analysis</h3>
+      <p class="sub small">Sortable stope table. Grade–Tonnage sensitivity curve. Two-scenario comparison side-by-side.</p>
+    </div>
+    <div class="card blue">
+      <h3>💰 Live Economics</h3>
+      <p class="sub small">Real-time Au spot price. Lane's Theory cutoff grades (breakeven, incremental, marginal) computed live.</p>
+    </div>
+    <div class="card rust">
+      <h3>⚡ Performance Monitor</h3>
+      <p class="sub small">Per-core CPU charts (Task Manager style). Live Rust/Python toggle. Runtime history graph.</p>
+    </div>
+    <div class="card">
+      <h3>📁 Export</h3>
+      <p class="sub small">DXF for CAD (AutoCAD/Vulcan). CSV stope report. Server preload for large datasets.</p>
+    </div>
+    <div class="card">
+      <h3>❓ Built-in Help</h3>
+      <p class="sub small">VS Code-style manual: workflow, algorithm, CSV format, parameter glossary — all in-app.</p>
     </div>
   </div>
+</div>
 
-  <!-- ══ SLIDE 4 — Tech Stack ══════════════════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">Technology Stack</div>
-    <h2>How It's Built</h2>
+<!-- ═══════════════════════════════════ SLIDE 3b: PARAMETERS ═══════════════════════════════════ -->
+<div class="slide" id="s3b">
+  <div class="tag">Economic Parameters &amp; Analysis Tools</div>
+  <h2>Every parameter has a real-world meaning</h2>
 
-    <div class="grid-4" style="margin-bottom:20px;">
-      <div class="card card-blue" style="text-align:center; padding:18px 12px;">
-        <div style="font-size:1.6rem; margin-bottom:8px;">⚛️</div>
-        <div style="font-weight:700; font-size:0.88rem; color:var(--blue);">React 18</div>
-        <div style="font-size:0.72rem; color:var(--muted); margin-top:4px;">UI + state</div>
-      </div>
-      <div class="card" style="border-color:#6366f144; text-align:center; padding:18px 12px;">
-        <div style="font-size:1.6rem; margin-bottom:8px;">🔷</div>
-        <div style="font-weight:700; font-size:0.88rem; color:#6366f1;">Three.js / R3F</div>
-        <div style="font-size:0.72rem; color:var(--muted); margin-top:4px;">WebGL 3D viewer</div>
-      </div>
-      <div class="card card-green" style="text-align:center; padding:18px 12px;">
-        <div style="font-size:1.6rem; margin-bottom:8px;">🐍</div>
-        <div style="font-weight:700; font-size:0.88rem; color:var(--green);">FastAPI</div>
-        <div style="font-size:0.72rem; color:var(--muted); margin-top:4px;">REST backend</div>
-      </div>
-      <div class="card card-gold" style="text-align:center; padding:18px 12px;">
-        <div style="font-size:1.6rem; margin-bottom:8px;">⚙️</div>
-        <div style="font-weight:700; font-size:0.88rem; color:var(--gold);">Rust + Rayon</div>
-        <div style="font-size:0.72rem; color:var(--muted); margin-top:4px;">Core optimizer</div>
-      </div>
-    </div>
+  <div class="two-col" style="margin-top:18px; gap:20px;">
+    <div>
+      <h3 style="margin-bottom:10px; color:var(--blue);">Revenue Parameters</h3>
+      <table style="width:100%; border-collapse:collapse; font-size:0.82rem;">
+        <tr style="border-bottom:1px solid var(--border);"><td style="padding:7px 0; color:var(--gold); font-weight:600; width:38%;">Gold Price</td><td style="padding:7px 0; color:var(--muted);">Live Au spot (USD/oz) — fetched in real time from metals API</td></tr>
+        <tr style="border-bottom:1px solid var(--border);"><td style="padding:7px 0; color:var(--gold); font-weight:600;">Royalty</td><td style="padding:7px 0; color:var(--muted);">% of NSV paid to government / landowner. Typical: 2–5%</td></tr>
+        <tr style="border-bottom:1px solid var(--border);"><td style="padding:7px 0; color:var(--gold); font-weight:600;">Met. Recovery</td><td style="padding:7px 0; color:var(--muted);">% of gold extracted by mill (CIL/CIP leach). Typical: 89–95%</td></tr>
+        <tr style="border-bottom:1px solid var(--border);"><td style="padding:7px 0; color:var(--gold); font-weight:600;">Payable Gold</td><td style="padding:7px 0; color:var(--muted);">% smelter pays after refining deductions. Typical: 99–99.9%</td></tr>
+        <tr><td style="padding:7px 0; color:var(--gold); font-weight:600;">Mining Recovery</td><td style="padding:7px 0; color:var(--muted);">% of ore tonnes actually extracted (vs left in pillars). Typical: 85–95%</td></tr>
+      </table>
 
-    <div class="grid-2" style="gap:20px;">
-      <div>
-        <div class="card" style="margin-bottom:14px;">
-          <div style="font-size:0.7rem; color:var(--gold); font-weight:700; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:10px;">Python Layer</div>
-          <table>
-            <tr><td style="color:var(--text); font-weight:600;">Polars</td><td style="color:var(--muted);">CSV parsing (2–5× faster than pandas)</td></tr>
-            <tr><td style="color:var(--text); font-weight:600;">NumPy</td><td style="color:var(--muted);">Array ops + Python fallback</td></tr>
-            <tr><td style="color:var(--text); font-weight:600;">PyO3</td><td style="color:var(--muted);">Rust ↔ Python zero-copy bridge</td></tr>
-            <tr><td style="color:var(--text); font-weight:600;">maturin</td><td style="color:var(--muted);">Compiles Rust → Python wheel</td></tr>
-          </table>
-        </div>
-      </div>
-      <div>
-        <div class="card" style="margin-bottom:14px;">
-          <div style="font-size:0.7rem; color:var(--pink); font-weight:700; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:10px;">Rust Layer</div>
-          <table>
-            <tr><td style="color:var(--text); font-weight:600;">Rayon</td><td style="color:var(--muted);">GIL-free true multi-core parallelism</td></tr>
-            <tr><td style="color:var(--text); font-weight:600;">ndarray</td><td style="color:var(--muted);">N-dimensional array ops</td></tr>
-            <tr><td style="color:var(--text); font-weight:600;">itoa</td><td style="color:var(--muted);">Zero-alloc integer serialisation</td></tr>
-            <tr><td style="color:var(--text); font-weight:600;">Docker</td><td style="color:var(--muted);">Multi-stage: Node → Rust → Python</td></tr>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ══ SLIDE 5 — Algorithm ════════════════════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">Algorithm</div>
-    <h2>1D Dynamic Programming — O(N) per Strip</h2>
-
-    <div class="grid-2" style="gap:28px;">
-      <div>
-        <p style="margin-bottom:16px;">After fixing the Z-level, the problem decomposes into <strong style="color:var(--gold);">independent 1D DP problems</strong> — one per (Z-level × Y-strip).</p>
-
-        <div class="card card-gold" style="margin-bottom:14px;">
-          <div style="font-size:0.7rem; color:var(--gold); font-weight:700; text-transform:uppercase; margin-bottom:10px;">Recurrence</div>
-          <div class="code" style="padding:10px 14px;">
-<span class="cmt">// dp[i] = max gold reachable at position i</span>
-dp[i] = max(
-  dp[i−1],          <span class="cmt">// skip position i</span>
-  value[i] + dp[i − L − pillar]  <span class="cmt">// take it</span>
-)
-          </div>
-        </div>
-
-        <div class="bullet">
-          <div class="bullet-dot"></div>
-          <div><p><strong>L = 4 blocks</strong> (20m stope length)</p></div>
-        </div>
-        <div class="bullet">
-          <div class="bullet-dot"></div>
-          <div><p><strong>pillar</strong> = minimum gap between stopes</p></div>
-        </div>
-        <div class="bullet">
-          <div class="bullet-dot"></div>
-          <div><p><strong>O(N) exact solution</strong> — no approximation, no greedy heuristic</p></div>
-        </div>
-      </div>
-
-      <div style="display:flex; flex-direction:column; gap:14px;">
-        <div class="card card-green">
-          <h3>Embarrassingly Parallel</h3>
-          <p>Each Y-strip is independent — Rayon runs all ~22,500 strips simultaneously across all CPU cores. No locks, no shared mutable state.</p>
-        </div>
-        <div class="card">
-          <h3>Z-Start Search</h3>
-          <p>6 possible Z offsets (0–25m, 5m steps) evaluated in parallel. Best offset = most total gold above cutoff across entire model.</p>
-        </div>
-        <div class="card card-blue">
-          <h3 style="color:var(--blue);">NSV Filter</h3>
-          <p>After DP selection, each stope is tested: <span class="mono" style="font-size:0.82rem; color:var(--gold);">NSV = gold_oz × (1−dilution) × recovery × price − costs</span>. Uneconomic stopes (NSV ≤ 0) are pruned.</p>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ══ SLIDE 6 — Pipeline ═════════════════════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">Optimization Pipeline</div>
-    <h2>4 Stages — CSV to Stopes</h2>
-
-    <div class="pipeline" style="margin-bottom:28px;">
-      <div class="pipe-box" style="border-color:#3b82f644;">
-        <div class="label">Stage 0</div>
-        <div class="name" style="color:var(--blue);">CSV Parse</div>
-        <div style="font-size:0.68rem; color:var(--muted); margin-top:4px;">Polars</div>
-        <div class="time">~1.2s (XL)</div>
-      </div>
-      <div class="pipe-arrow">→</div>
-      <div class="pipe-box" style="border-color:#f59e0b44;">
-        <div class="label">Stage 1</div>
-        <div class="name" style="color:var(--gold);">Precompute</div>
-        <div style="font-size:0.68rem; color:var(--muted); margin-top:4px;">Rust sliding sums</div>
-        <div class="time">~0.3s</div>
-      </div>
-      <div class="pipe-arrow">→</div>
-      <div class="pipe-box" style="border-color:#10b98144;">
-        <div class="label">Stage 2</div>
-        <div class="name" style="color:var(--green);">Z-Start</div>
-        <div style="font-size:0.68rem; color:var(--muted); margin-top:4px;">6-way parallel</div>
-        <div class="time">~0.05s</div>
-      </div>
-      <div class="pipe-arrow">→</div>
-      <div class="pipe-box" style="border-color:#ec489944;">
-        <div class="label">Stage 3</div>
-        <div class="name" style="color:var(--pink);">DP + JSON</div>
-        <div style="font-size:0.68rem; color:var(--muted); margin-top:4px;">Fused Rayon pass</div>
-        <div class="time">~0.5s</div>
-      </div>
-      <div class="pipe-arrow">→</div>
-      <div class="pipe-box" style="border-color:#a78bfa44;">
-        <div class="label">Response</div>
-        <div class="name" style="color:#a78bfa;">Browser</div>
-        <div style="font-size:0.68rem; color:var(--muted); margin-top:4px;">~370K stopes</div>
-        <div class="time">&lt; 600ms total</div>
-      </div>
-    </div>
-
-    <div class="grid-2" style="gap:20px;">
-      <div class="card card-gold">
-        <h3>Stage 1 — Sliding Window Sums</h3>
-        <p>3D prefix sums for WAG, tonnes, gold, waste grids. Three independent passes run via <span class="mono" style="color:var(--gold);">rayon::join</span> — truly parallel. Uses <strong>f32</strong> (halves cache pressure, 2× SIMD throughput vs f64).</p>
-      </div>
-      <div class="card card-green">
-        <h3>Binary Grid Cache</h3>
-        <p>After first load, all 5 grids saved as <span class="mono" style="color:var(--green);">.npy</span> binary files. Next startup loads cache in <strong>~0.1s instead of ~1.6s</strong>. Auto-invalidated when CSV changes.</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- ══ SLIDE 7 — Rust / Parallelism ══════════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">Core Innovation</div>
-    <h2>Rust + Rayon: GIL-Free Parallelism</h2>
-
-    <div class="grid-2" style="gap:28px;">
-      <div>
-        <div class="card" style="margin-bottom:16px; border-color:#ef444444;">
-          <div style="font-size:0.7rem; color:#ef4444; font-weight:700; text-transform:uppercase; margin-bottom:8px;">The Python Problem</div>
-          <p>Python's GIL (Global Interpreter Lock) allows only one thread to execute Python code at a time. Even with 48 cores, pure Python loops run on <strong>1 core</strong>.</p>
-        </div>
-
-        <div class="code">
-<span class="cmt">// Python can't do this. Rust can.</span>
-<span class="cmt">// 22,500 strips — all on real CPU cores</span>
-<span class="kw">let</span> batches = strips
-    .<span class="fn">par_iter</span>()          <span class="cmt">// Rayon parallel</span>
-    .<span class="fn">map</span>(|&(zi, yi)| {
-        <span class="fn">dp_strip</span>(...)      <span class="cmt">// DP on this strip</span>
-        + compute_metrics  <span class="cmt">// metrics</span>
-        + build_json        <span class="cmt">// JSON fragment</span>
-    })
-    .<span class="fn">collect</span>();          <span class="cmt">// gather results</span>
-        </div>
-      </div>
-
-      <div style="display:flex; flex-direction:column; gap:14px;">
-        <div class="card card-gold">
-          <h3>PyO3 — Zero Copy Bridge</h3>
-          <p>NumPy arrays passed to Rust with <strong>zero copy</strong>. Rust operates on the same memory Python owns. <span class="mono" style="color:var(--gold);">py.allow_threads()</span> releases the GIL — all Rayon threads run free.</p>
-        </div>
-        <div class="card card-green">
-          <h3>maturin Build Pipeline</h3>
-          <div class="code" style="margin-top:8px; font-size:0.72rem;">
-Rust source (lib.rs)
-  ↓ maturin build --release
-rust_core-*.whl
-  ↓ pip install
-import rust_core  <span class="cmt"># Python sees it</span>
-          </div>
-        </div>
-        <div class="card">
-          <h3>Fast Integer Serialisation</h3>
-          <p>Custom <span class="mono" style="color:var(--gold);">push_fixed</span> + <span class="mono" style="color:var(--gold);">itoa</span>: 300 ns → 15 ns per float field. Saves <strong>~850ms</strong> on 370K stopes × 20 fields.</p>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ══ SLIDE 8 — Performance Journey ═════════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">Performance</div>
-    <h2>18s → 88ms — The Optimization Journey</h2>
-
-    <div style="margin-bottom:20px;">
-      <table>
-        <thead>
-          <tr>
-            <th>Version</th>
-            <th>Approach</th>
-            <th>XL Model (370K stopes)</th>
-            <th>Speedup</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td style="color:var(--muted);">v1</td>
-            <td>Serial Python — single-threaded DP + NumPy</td>
-            <td class="mono" style="color:var(--muted);">~18 s</td>
-            <td class="mono" style="color:var(--muted);">1×</td>
-          </tr>
-          <tr>
-            <td style="color:var(--muted);">v2</td>
-            <td>Python ThreadPoolExecutor over Y-strips</td>
-            <td class="mono" style="color:var(--muted);">~7.5 s</td>
-            <td class="mono" style="color:var(--blue);">2.4×</td>
-          </tr>
-          <tr>
-            <td style="color:var(--muted);">v3</td>
-            <td>Rust DP + Python JSON post-process</td>
-            <td class="mono" style="color:var(--muted);">~2.0 s</td>
-            <td class="mono" style="color:var(--green);">9×</td>
-          </tr>
-          <tr>
-            <td style="color:var(--muted);">v4</td>
-            <td>Fused Rust: DP + metrics in one pass</td>
-            <td class="mono" style="color:var(--muted);">~1.2 s</td>
-            <td class="mono" style="color:var(--green);">15×</td>
-          </tr>
-          <tr>
-            <td style="color:var(--muted);">v5</td>
-            <td>push_fixed / itoa float serialisation</td>
-            <td class="mono" style="color:var(--muted);">~1.0 s</td>
-            <td class="mono" style="color:var(--gold);">18×</td>
-          </tr>
-          <tr class="tr-highlight">
-            <td style="color:var(--gold); font-weight:700;">v6</td>
-            <td><strong>f32 prefix sums + parallel JSON build</strong></td>
-            <td class="mono" style="color:var(--gold); font-weight:700;">~88 ms</td>
-            <td class="mono" style="color:var(--gold); font-weight:700;">~20×</td>
-          </tr>
-        </tbody>
+      <h3 style="margin-top:16px; margin-bottom:10px; color:var(--pink);">Cost Parameters</h3>
+      <table style="width:100%; border-collapse:collapse; font-size:0.82rem;">
+        <tr style="border-bottom:1px solid var(--border);"><td style="padding:7px 0; color:var(--gold); font-weight:600; width:38%;">Mining Cost</td><td style="padding:7px 0; color:var(--muted);">Drill, blast, muck, haul (USD/t mined). Typical: $30–80/t</td></tr>
+        <tr style="border-bottom:1px solid var(--border);"><td style="padding:7px 0; color:var(--gold); font-weight:600;">Processing Cost</td><td style="padding:7px 0; color:var(--muted);">Crush, grind, CIL/CIP leach (USD/t milled). Typical: $12–25/t</td></tr>
+        <tr style="border-bottom:1px solid var(--border);"><td style="padding:7px 0; color:var(--gold); font-weight:600;">Refining + Transport</td><td style="padding:7px 0; color:var(--muted);">Smelting + logistics to market (USD/oz). Typical: $15–35/oz</td></tr>
+        <tr style="border-bottom:1px solid var(--border);"><td style="padding:7px 0; color:var(--gold); font-weight:600;">G&amp;A Overhead</td><td style="padding:7px 0; color:var(--muted);">General &amp; administrative — site management (USD/t). Typical: $3–8/t</td></tr>
+        <tr><td style="padding:7px 0; color:var(--gold); font-weight:600;">Dilution Factor</td><td style="padding:7px 0; color:var(--muted);">% waste rock mixed in at stope walls — lowers effective grade. Typical: 10–25%</td></tr>
       </table>
     </div>
 
-    <div class="grid-4">
-      <div class="card" style="text-align:center; padding:14px;">
-        <div class="stat-num">20×</div>
-        <div class="stat-label">Total Speedup</div>
+    <div>
+      <div class="card accent" style="margin-bottom:14px;">
+        <h3>NSV Formula</h3>
+        <div class="code-block" style="margin-top:10px; font-size:0.78rem;">
+gold_oz  = tonnes × grade / 31.1035
+eff_oz   = gold_oz × (1 − dilution) × mining_recovery
+           × met_recovery × payable_gold
+revenue  = eff_oz × gold_price × (1 − royalty/100)
+cost     = tonnes × (mining + processing + G&A)
+           + gold_oz × refining
+<span class="em">NSV      = revenue − cost</span>   <span class="c">← keep stope if NSV &gt; 0</span>
+        </div>
       </div>
-      <div class="card" style="text-align:center; padding:14px;">
-        <div class="stat-num" style="color:var(--green);">88ms</div>
-        <div class="stat-label">XL Model (370K stopes)</div>
-      </div>
-      <div class="card" style="text-align:center; padding:14px;">
-        <div class="stat-num" style="color:var(--blue);">48</div>
-        <div class="stat-label">CPU cores (Railway)</div>
-      </div>
-      <div class="card" style="text-align:center; padding:14px;">
-        <div class="stat-num" style="color:var(--pink);">500MB</div>
-        <div class="stat-label">Max tested dataset</div>
+
+      <div class="card blue">
+        <h3>📈 Grade–Tonnage Curve</h3>
+        <p class="sub small" style="margin-top:6px;">Shows the <em>trade-off</em> between cutoff grade, total mineable tonnes, and contained gold:</p>
+        <ul style="list-style:none; margin-top:8px; font-size:0.8rem; color:var(--muted); display:flex; flex-direction:column; gap:5px;">
+          <li>⬆ Raise cutoff → fewer tonnes, higher average grade, less total gold</li>
+          <li>⬇ Lower cutoff → more tonnes, lower grade, more gold but higher cost</li>
+          <li>🎯 Optimal cutoff = where NSV is maximised (Lane's Theory)</li>
+        </ul>
+        <p style="margin-top:8px; font-size:0.78rem; color:var(--muted);">Lane's Theory gives 3 reference grades: <em>Breakeven</em> (covers all costs), <em>Incremental</em> (mine + process), <em>Marginal</em> (mine only)</p>
       </div>
     </div>
   </div>
-
-  <!-- ══ SLIDE 9 — Network Optimizations ════════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">Full-Stack Optimization</div>
-    <h2>Not Just the Algorithm — Every Layer</h2>
-
-    <div class="grid-3" style="gap:18px;">
-      <div class="card card-green">
-        <h3>Binary Block Transfer</h3>
-        <p>3D viewer fetches ore blocks as packed <span class="mono" style="color:var(--green);">Float32Array</span> binary — not JSON text.</p>
-        <div class="divider"></div>
-        <div style="display:flex; justify-content:space-between; font-size:0.78rem;">
-          <span style="color:var(--muted);">Before (JSON)</span>
-          <span style="color:#ef4444; font-family:var(--mono);">~15 MB</span>
-        </div>
-        <div style="display:flex; justify-content:space-between; font-size:0.78rem; margin-top:4px;">
-          <span style="color:var(--muted);">After (binary)</span>
-          <span style="color:var(--green); font-family:var(--mono);">~800 KB</span>
-        </div>
-        <div style="margin-top:8px; font-size:0.72rem; color:var(--gold); font-weight:700;">20× less data over the wire</div>
-      </div>
-
-      <div class="card card-gold">
-        <h3>Grid Cache (.npy)</h3>
-        <p>5 precomputed grids saved as binary NumPy files after first load.</p>
-        <div class="divider"></div>
-        <div style="display:flex; justify-content:space-between; font-size:0.78rem;">
-          <span style="color:var(--muted);">Cold start</span>
-          <span style="color:#ef4444; font-family:var(--mono);">~1.6s</span>
-        </div>
-        <div style="display:flex; justify-content:space-between; font-size:0.78rem; margin-top:4px;">
-          <span style="color:var(--muted);">Cached start</span>
-          <span style="color:var(--gold); font-family:var(--mono);">~0.1s</span>
-        </div>
-        <div style="margin-top:8px; font-size:0.72rem; color:var(--gold); font-weight:700;">16× faster warm startup</div>
-      </div>
-
-      <div class="card card-blue">
-        <h3>orjson Serialisation</h3>
-        <p>FastAPI uses <span class="mono" style="color:var(--blue);">ORJSONResponse</span> — a Rust-based JSON encoder, 2–3× faster than Python's built-in <span class="mono">json</span> module.</p>
-        <div class="divider"></div>
-        <p style="font-size:0.8rem;">Polars CSV parser is 2–5× faster than pandas for column-oriented block model data.</p>
-      </div>
-    </div>
-
-    <div class="grid-2" style="gap:18px; margin-top:18px;">
-      <div class="card">
-        <h3>CPU History Always-On</h3>
-        <p>PerformancePanel stays mounted behind <span class="mono" style="color:var(--gold);">display:none</span> when hidden. CPU polling never stops — history accumulates across all tab switches.</p>
-      </div>
-      <div class="card">
-        <h3>Docker Multi-Stage Build</h3>
-        <p>Stage 1: Node builds React SPA. Stage 2: Rust compiles the wheel. Stage 3: Python runtime with pre-built assets. Final image is minimal — no build tools in production.</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- ══ SLIDE 10 — Scale ════════════════════════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">Scalability</div>
-    <h2>Tested at Real Mining Scale</h2>
-
-    <div class="grid-3" style="margin-bottom:24px; gap:16px;">
-      <div class="card" style="text-align:center; padding:24px 16px;">
-        <div style="font-size:0.7rem; color:var(--blue); font-weight:700; text-transform:uppercase; margin-bottom:12px;">Large</div>
-        <div class="mono" style="font-size:1.6rem; font-weight:800; color:var(--text);">3.6M</div>
-        <div style="font-size:0.7rem; color:var(--muted); margin-top:4px;">blocks</div>
-        <div class="divider" style="margin:12px 0;"></div>
-        <div style="font-size:0.78rem; color:var(--muted);">300×60×200</div>
-        <div style="font-size:0.78rem; color:var(--muted);">~160 MB</div>
-        <div style="font-size:0.78rem; color:var(--green); margin-top:8px; font-weight:700;">~85K stopes</div>
-      </div>
-      <div class="card card-gold" style="text-align:center; padding:24px 16px;">
-        <div style="font-size:0.7rem; color:var(--gold); font-weight:700; text-transform:uppercase; margin-bottom:12px;">XLarge ★</div>
-        <div class="mono" style="font-size:1.6rem; font-weight:800; color:var(--gold);">10.5M</div>
-        <div style="font-size:0.7rem; color:var(--muted); margin-top:4px;">blocks</div>
-        <div class="divider" style="margin:12px 0;"></div>
-        <div style="font-size:0.78rem; color:var(--muted);">420×100×250</div>
-        <div style="font-size:0.78rem; color:var(--muted);">~500 MB</div>
-        <div style="font-size:0.78rem; color:var(--gold); margin-top:8px; font-weight:700;">~430K stopes</div>
-      </div>
-      <div class="card" style="text-align:center; padding:24px 16px; border-color:#a78bfa44;">
-        <div style="font-size:0.7rem; color:#a78bfa; font-weight:700; text-transform:uppercase; margin-bottom:12px;">XXLarge</div>
-        <div class="mono" style="font-size:1.6rem; font-weight:800; color:#a78bfa;">36M</div>
-        <div style="font-size:0.7rem; color:var(--muted); margin-top:4px;">blocks</div>
-        <div class="divider" style="margin:12px 0;"></div>
-        <div style="font-size:0.78rem; color:var(--muted);">800×90×500</div>
-        <div style="font-size:0.78rem; color:var(--muted);">1.77 GB</div>
-        <div style="font-size:0.78rem; color:#a78bfa; margin-top:8px; font-weight:700;">~740K stopes — 350ms</div>
-      </div>
-    </div>
-
-    <div class="card card-green">
-      <h3>Why O(N) Matters at Scale</h3>
-      <p>The DP algorithm is <strong>O(N_x)</strong> per strip — linear in deposit length. Doubling the model size doubles the runtime, not squares it. At 740K stopes (XXL), Rust still finishes in <strong>~350ms</strong>. This validates true linear scaling.</p>
-    </div>
-  </div>
-
-  <!-- ══ SLIDE 11 — Workflow ════════════════════════════════════════════ -->
-  <div class="slide">
-    <div class="slide-label">User Workflow</div>
-    <h2>From CSV to Mine Plan in 5 Steps</h2>
-
-    <div style="display:flex; flex-direction:column; gap:14px; max-width:800px; margin:0 auto;">
-      <div class="card flex items-center gap-4" style="padding:16px 20px;">
-        <div style="width:36px;height:36px;border-radius:50%;background:var(--gold);color:#000;font-weight:800;font-size:1rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">1</div>
-        <div><div style="font-weight:700; color:var(--text); margin-bottom:2px;">Upload Block Model CSV</div><p style="font-size:0.82rem;">Click "↑ Upload CSV" — drop your block model file. Backend auto-parses and builds 3D grids. Status shows "✓ Model ready".</p></div>
-      </div>
-      <div class="card flex items-center gap-4" style="padding:16px 20px;">
-        <div style="width:36px;height:36px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800;font-size:1rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">2</div>
-        <div><div style="font-weight:700; color:var(--text); margin-bottom:2px;">Set Parameters</div><p style="font-size:0.82rem;">Cutoff grade (default 10 g/t per hackathon spec), pillar width, Z-level offset, economic parameters (gold price auto-fetched live).</p></div>
-      </div>
-      <div class="card flex items-center gap-4" style="padding:16px 20px; border-color:var(--gold)44;">
-        <div style="width:36px;height:36px;border-radius:50%;background:var(--gold);color:#000;font-weight:800;font-size:1rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">3</div>
-        <div><div style="font-weight:700; color:var(--gold); margin-bottom:2px;">Run Optimization</div><p style="font-size:0.82rem;">Single click. Rust engine runs on all CPU cores — results in under 600ms for 10M+ block models.</p></div>
-      </div>
-      <div class="card flex items-center gap-4" style="padding:16px 20px;">
-        <div style="width:36px;height:36px;border-radius:50%;background:var(--green);color:#000;font-weight:800;font-size:1rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">4</div>
-        <div><div style="font-weight:700; color:var(--text); margin-bottom:2px;">Explore Results</div><p style="font-size:0.82rem;">3D viewer, Report Table, Grade-Tonnage curve, Scenario Comparison, Performance metrics.</p></div>
-      </div>
-      <div class="card flex items-center gap-4" style="padding:16px 20px;">
-        <div style="width:36px;height:36px;border-radius:50%;background:#6366f1;color:#fff;font-weight:800;font-size:1rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">5</div>
-        <div><div style="font-weight:700; color:var(--text); margin-bottom:2px;">Export</div><p style="font-size:0.82rem;">Download DXF for CAD/mining software, or CSV for spreadsheet analysis. All stope coordinates, grades, and economics included.</p></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ══ SLIDE 12 — Thank You ════════════════════════════════════════════ -->
-  <div class="slide" id="s-end">
-    <div class="bg-glow" style="width:600px;height:600px;background:var(--gold);bottom:-200px;right:-200px;"></div>
-    <div class="bg-glow" style="width:300px;height:300px;background:var(--blue);top:0;left:200px;"></div>
-
-    <div style="margin:auto; text-align:center; max-width:700px;">
-      <div class="slide-label" style="text-align:center;">Thank You</div>
-      <h1 style="font-size:2.8rem; margin-bottom:20px;">Ore<span class="gold">Vista</span></h1>
-
-      <p style="font-size:1rem; color:var(--muted); margin-bottom:32px; line-height:1.8;">
-        From 10.5 million blocks to an optimal mine plan<br>
-        in <span class="gold" style="font-weight:800; font-size:1.2rem;">under 600 milliseconds</span>.
-      </p>
-
-      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:36px;">
-        <div class="card" style="text-align:center; padding:18px;">
-          <div class="stat-num">20×</div>
-          <div class="stat-label">Speedup</div>
-        </div>
-        <div class="card" style="text-align:center; padding:18px;">
-          <div class="stat-num" style="color:var(--green);">600ms</div>
-          <div class="stat-label">10.5M blocks</div>
-        </div>
-        <div class="card" style="text-align:center; padding:18px;">
-          <div class="stat-num" style="color:var(--blue);">48</div>
-          <div class="stat-label">Cores (live)</div>
-        </div>
-      </div>
-
-      <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-bottom:28px;">
-        <span class="tag tag-gold">React + Three.js</span>
-        <span class="tag tag-blue">FastAPI</span>
-        <span class="tag tag-pink">Rust + Rayon</span>
-        <span class="tag tag-green">PyO3</span>
-        <span class="tag tag-gold">Dynamic Programming</span>
-      </div>
-
-      <div class="mono" style="font-size:0.78rem; color:var(--muted);">
-        hackathon-stope-optimizer-production.up.railway.app
-      </div>
-    </div>
-  </div>
-
 </div>
 
-<!-- ── Navigation ── -->
+<!-- ═══════════════════════════════════ SLIDE 4: ALGORITHM ═══════════════════════════════════ -->
+<div class="slide" id="s3">
+  <div class="tag">Algorithm</div>
+  <h2>4-Stage Pipeline — O(N) Linear Complexity</h2>
+
+  <div class="pipeline">
+    <div class="pipe-step">
+      <div class="pipe-num">STAGE 0</div>
+      <div class="pipe-name">CSV Parse</div>
+      <div class="pipe-detail">Polars<br>~0.3s / 430K blocks</div>
+    </div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step" style="border-color:var(--blue);">
+      <div class="pipe-num">STAGE 1</div>
+      <div class="pipe-name">3D Prefix Sums</div>
+      <div class="pipe-detail">Rust + Rayon<br>3-way parallel sliding window</div>
+    </div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step" style="border-color:var(--green);">
+      <div class="pipe-num">STAGE 2</div>
+      <div class="pipe-name">Z-Start Search</div>
+      <div class="pipe-detail">6 offsets in parallel<br>picks best gold yield</div>
+    </div>
+    <div class="pipe-arrow">→</div>
+    <div class="pipe-step" style="border-color:var(--gold);">
+      <div class="pipe-num">STAGE 3</div>
+      <div class="pipe-name">1D DP per Strip</div>
+      <div class="pipe-detail">22,500 strips parallel<br>non-overlapping selection</div>
+    </div>
+  </div>
+
+  <div class="two-col" style="margin-top:22px;">
+    <div>
+      <h3 style="margin-bottom:10px;">1D Dynamic Programming Recurrence</h3>
+      <div class="code-block">
+<span class="c">// For each Y-strip, find best non-overlapping stopes along X</span>
+dp[i] = max(
+  dp[i-1],                          <span class="c">// skip block i</span>
+  value[i] + dp[i - STOPE_L - pillar]  <span class="c">// place stope ending at i</span>
+)
+      </div>
+      <p class="sub small" style="margin-top:10px;">Exact optimal — not heuristic. Linear O(N_x) per strip. 22,500 strips run fully in parallel via Rayon.</p>
+    </div>
+    <div>
+      <h3 style="margin-bottom:10px;">Key Insight: Prefix Sums</h3>
+      <div class="card" style="margin-top:0;">
+        <p class="sub small">Pre-compute <em>3D sliding window sums</em> once for the entire block model. Then any stope's WAG, tonnes, gold can be looked up in <strong>O(1)</strong> — a simple array index.</p>
+        <p class="sub small" style="margin-top:8px;">Without prefix sums: 4×1×6 = 24 block reads per stope query.<br>With prefix sums: <em>1 lookup</em> per stope.</p>
+        <p class="sub small" style="margin-top:8px;">Cache result as <strong>.npy binary</strong> — reload in 0.1s vs 1.6s recompute.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════ SLIDE 5: TECH STACK + PARALLELISM ═══════════════════════════════════ -->
+<div class="slide" id="s4">
+  <div class="tag">Technology Stack &amp; Parallelism</div>
+  <h2>Rust breaks Python's GIL ceiling</h2>
+
+  <div class="two-col" style="margin-top:20px;">
+    <div>
+      <div class="card rust" style="margin-bottom:16px;">
+        <h3>Why Rust + PyO3/maturin?</h3>
+        <p class="sub small" style="margin-top:6px;">Python's GIL prevents true multi-core use.<br>
+        Rust via PyO3 releases the GIL completely — Rayon uses <em>all cores simultaneously</em> with zero Python overhead.</p>
+        <div class="code-block" style="margin-top:12px; font-size:0.72rem;">
+<span class="c">// 22,500 strips, all cores, no GIL</span>
+strips.<span class="fn">par_iter</span>()
+  .<span class="fn">map</span>(|&(zi, yi)| <span class="fn">dp_strip</span>(...)  <span class="c">// Rayon</span>
+  .<span class="fn">collect</span>()
+        </div>
+      </div>
+      <div class="card blue">
+        <h3>Fast JSON Serialisation</h3>
+        <p class="sub small" style="margin-top:6px;">Standard float→string: <strong>300 ns/field</strong><br>
+        Custom <code style="color:var(--gold);">push_fixed</code> + itoa (integer math): <em>15 ns/field</em><br>
+        370K stopes × 20 fields = saves <strong>850 ms</strong></p>
+      </div>
+    </div>
+    <div>
+      <table style="width:100%; border-collapse:collapse; font-size:0.82rem;">
+        <tr><th style="text-align:left; color:var(--muted); font-size:0.68rem; padding:6px 0; border-bottom:1px solid var(--border); text-transform:uppercase; letter-spacing:0.06em;">Layer</th>
+            <th style="text-align:left; color:var(--muted); font-size:0.68rem; padding:6px 0; border-bottom:1px solid var(--border); text-transform:uppercase; letter-spacing:0.06em;">Technology</th></tr>
+        <tr><td style="padding:9px 0; border-bottom:1px solid var(--border); color:var(--muted);">Frontend</td><td style="padding:9px 0; border-bottom:1px solid var(--border);">React 18 + Vite + Three.js</td></tr>
+        <tr><td style="padding:9px 0; border-bottom:1px solid var(--border); color:var(--muted);">Backend API</td><td style="padding:9px 0; border-bottom:1px solid var(--border);">Python 3.11 + FastAPI</td></tr>
+        <tr><td style="padding:9px 0; border-bottom:1px solid var(--border); color:var(--muted);">CSV Parsing</td><td style="padding:9px 0; border-bottom:1px solid var(--border);">Polars (2–5× faster than Pandas)</td></tr>
+        <tr><td style="padding:9px 0; border-bottom:1px solid var(--border); color:var(--muted);">Compute core</td><td style="padding:9px 0; border-bottom:1px solid var(--border); color:var(--rust);">Rust (PyO3 + maturin)</td></tr>
+        <tr><td style="padding:9px 0; border-bottom:1px solid var(--border); color:var(--muted);">Parallelism</td><td style="padding:9px 0; border-bottom:1px solid var(--border); color:var(--rust);">Rayon — all cores, GIL-free</td></tr>
+        <tr><td style="padding:9px 0; border-bottom:1px solid var(--border); color:var(--muted);">3D Viewer</td><td style="padding:9px 0; border-bottom:1px solid var(--border);">React Three Fiber / WebGL</td></tr>
+        <tr><td style="padding:9px 0; color:var(--muted);">Deployment</td><td style="padding:9px 0;">Docker → Railway (cloud)</td></tr>
+      </table>
+      <div class="card" style="margin-top:14px; padding:14px;">
+        <p class="sub small"><strong>Binary grid cache</strong> — precomputed .npy files.<br>
+        Reload: <em>0.1s</em> vs 1.6s recompute. Auto-invalidates on CSV change.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════ SLIDE 6: PERFORMANCE ═══════════════════════════════════ -->
+<div class="slide" id="s5">
+  <div class="tag">Performance</div>
+  <h2>Serial Python → 20× faster through 6 iterations</h2>
+  <p style="font-size:0.82rem; color:var(--gold); margin-top:4px; margin-bottom:2px;">
+    ⚠ Benchmarked on our <em>500 MB synthetic dataset — 100× larger than the hackathon-provided model</em> (430,500 blocks, 48 cores on Railway)
+  </p>
+
+  <table class="perf-table">
+    <thead>
+      <tr>
+        <th>Version</th><th>Approach</th><th>500 MB / 430K-block Model</th><th>Speedup</th><th style="width:180px;">Relative</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td style="color:var(--muted);">v1</td><td>Serial Python DP + NumPy</td><td>~18 s</td><td>1×</td>
+        <td><div class="bar-cell"><div class="bar" style="width:180px; background:var(--border);"></div></div></td></tr>
+      <tr><td style="color:var(--muted);">v2</td><td>Python ThreadPoolExecutor</td><td>~7.5 s</td><td>2.4×</td>
+        <td><div class="bar-cell"><div class="bar" style="width:75px; background:#6b7280;"></div></div></td></tr>
+      <tr><td style="color:var(--muted);">v3</td><td>Rust DP + Python JSON</td><td>~2.0 s</td><td>9×</td>
+        <td><div class="bar-cell"><div class="bar" style="width:40px; background:#3b82f6;"></div></div></td></tr>
+      <tr><td style="color:var(--muted);">v4</td><td>Fused Rust (DP + metrics, 1 pass)</td><td>~1.2 s</td><td>15×</td>
+        <td><div class="bar-cell"><div class="bar" style="width:24px; background:#8b5cf6;"></div></div></td></tr>
+      <tr><td style="color:var(--muted);">v5</td><td>push_fixed / itoa serialiser</td><td>~1.0 s</td><td>18×</td>
+        <td><div class="bar-cell"><div class="bar" style="width:20px; background:#f97316;"></div></div></td></tr>
+      <tr class="highlight"><td><em>v6</em></td><td><em>f32 prefix sums + parallel JSON (Rayon)</em></td><td><em>~88 ms</em></td>
+        <td><em>~20×</em></td>
+        <td><div class="bar-cell"><div class="bar" style="width:9px; background:var(--gold);"></div><span style="font-size:0.72rem; color:var(--gold);">⚡ 88 ms</span></div></td></tr>
+    </tbody>
+  </table>
+
+  <div class="grid g4" style="margin-top:16px;">
+    <div class="card accent">
+      <div class="big-num gold">88ms</div>
+      <div class="label">Rust · 430K blocks<br>48 cores · 10 g/t cutoff</div>
+    </div>
+    <div class="card green">
+      <div class="big-num green">20×</div>
+      <div class="label">Speedup vs<br>serial Python baseline</div>
+    </div>
+    <div class="card blue">
+      <div class="big-num blue">500MB</div>
+      <div class="label">Test dataset size<br>100× hackathon model</div>
+    </div>
+    <div class="card rust">
+      <div class="big-num rust">2×</div>
+      <div class="label">Compare scenarios<br>run in parallel threads</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════ SLIDE 7: LIVE DEMO / CLOSE ═══════════════════════════════════ -->
+<div class="slide" id="s6">
+  <div class="tag">Live Demo &amp; Summary</div>
+  <h2>Try it now — no install needed</h2>
+
+  <div class="two-col" style="margin-top:24px;">
+    <div>
+      <div class="url-box" style="font-size:0.82rem;">
+        🌐 hackathon-stope-optimizer-production.up.railway.app
+      </div>
+
+      <ul class="bullets" style="margin-top:22px;">
+        <li data-icon="1️⃣">Upload block model CSV (or use preloaded model)</li>
+        <li data-icon="2️⃣">Set cutoff grade (default 10 g/t per spec)</li>
+        <li data-icon="3️⃣">Click <strong>Run Optimization</strong> — result in &lt;100ms</li>
+        <li data-icon="4️⃣">Explore 3D view, report table, Grade–Tonnage curve</li>
+        <li data-icon="5️⃣">Compare scenarios, export DXF / CSV</li>
+        <li data-icon="⚡">Toggle Rust ON — watch CPU panel saturate all 48 cores</li>
+      </ul>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card accent">
+        <h3>What we built</h3>
+        <p class="sub small" style="margin-top:6px;">Full-stack web app: React frontend → FastAPI backend → Rust/Rayon compute engine. Deployed on Railway with multi-stage Docker build (Node → Rust wheel → Python runtime).</p>
+      </div>
+      <div class="card green">
+        <h3>Hackathon compliance</h3>
+        <p class="sub small" style="margin-top:6px;">✅ Stope dimensions: 20 × 5 × 30 m<br>
+        ✅ Default cutoff: 10 g/t Au (WAG)<br>
+        ✅ NSV economic filter<br>
+        ✅ Non-overlapping stope selection<br>
+        ✅ DXF + CSV export</p>
+      </div>
+      <div class="card">
+        <h3>GitHub</h3>
+        <p style="font-family:var(--mono); font-size:0.78rem; color:var(--gold); margin-top:6px;">github.com/Yuk1Neek0/Hackathon-Stope-Optimizer</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- #deck -->
+
+<!-- ── Nav ── -->
 <div id="nav">
-  <button onclick="go(-1)">← Prev</button>
-  <span id="slide-count">1 / 12</span>
-  <button onclick="go(1)">Next →</button>
+  <button id="btn-prev">← Prev</button>
+  <div id="dots"></div>
+  <span id="slide-count">1 / 8</span>
+  <button id="btn-next">Next →</button>
 </div>
-<div id="hint">← → arrow keys to navigate</div>
+<div id="hint">← → arrow keys · Space · F = fullscreen · T = timer</div>
 
 <script>
-  const slides = document.querySelectorAll('.slide')
-  let cur = 0
+const SLIDES = Array.from(document.querySelectorAll('.slide'));
+const N = SLIDES.length;
+let cur = 0;
 
-  function show(n) {
-    slides[cur].classList.remove('active', 'visible')
-    cur = Math.max(0, Math.min(n, slides.length - 1))
-    const s = slides[cur]
-    s.classList.add('active')
-    requestAnimationFrame(() => requestAnimationFrame(() => s.classList.add('visible')))
-    document.getElementById('slide-count').textContent = `${cur + 1} / ${slides.length}`
+// dots
+const dotsEl = document.getElementById('dots');
+SLIDES.forEach((_, i) => {
+  const d = document.createElement('div');
+  d.className = 'dot';
+  d.addEventListener('click', () => go(i));
+  dotsEl.appendChild(d);
+});
+const dots = Array.from(dotsEl.querySelectorAll('.dot'));
+
+function go(n) {
+  if (n < 0 || n >= N) return;
+  // hide all, show target
+  SLIDES.forEach(s => { s.classList.remove('active', 'visible'); });
+  cur = n;
+  SLIDES[cur].classList.add('active', 'visible');
+  document.getElementById('slide-count').textContent = (cur + 1) + ' / ' + N;
+  dots.forEach((d, i) => d.classList.toggle('on', i === cur));
+}
+
+document.getElementById('btn-prev').addEventListener('click', () => go(cur - 1));
+document.getElementById('btn-next').addEventListener('click', () => go(cur + 1));
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(cur + 1); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); go(cur - 1); }
+  if (e.key === 'f' || e.key === 'F') document.documentElement.requestFullscreen?.();
+  if (e.key === 't' || e.key === 'T') timerToggle();
+});
+
+// init
+go(0);
+
+// ── 5-min countdown timer ──
+let timerRunning = false;
+let timerSec = 300;
+let timerInterval = null;
+const timerBar  = document.getElementById('timer-bar');
+const timerLabel = document.getElementById('timer-label');
+
+function fmt(s) {
+  const m = Math.floor(s / 60), ss = s % 60;
+  return m + ':' + String(ss).padStart(2, '0');
+}
+function timerTick() {
+  timerSec--;
+  if (timerSec <= 0) { timerSec = 0; clearInterval(timerInterval); timerRunning = false; }
+  const pct = ((300 - timerSec) / 300) * 100;
+  timerBar.style.width = pct + '%';
+  timerBar.style.background = timerSec < 60 ? '#ef4444' : timerSec < 120 ? '#f97316' : '#f59e0b';
+  timerLabel.textContent = fmt(timerSec);
+  timerLabel.className = timerSec < 60 ? 'warn' : '';
+}
+function timerToggle() {
+  if (timerRunning) {
+    clearInterval(timerInterval); timerRunning = false;
+  } else {
+    if (timerSec === 0) timerSec = 300;
+    timerInterval = setInterval(timerTick, 1000);
+    timerRunning = true;
   }
-
-  function go(d) { show(cur + d) }
-
-  document.addEventListener('keydown', e => {
-    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(1) }
-    if (e.key === 'ArrowLeft')                   { e.preventDefault(); go(-1) }
-    if (e.key === 'Home')                        { e.preventDefault(); show(0) }
-    if (e.key === 'End')                         { e.preventDefault(); show(slides.length - 1) }
-  })
-
-  show(0)
+}
 </script>
 </body>
 </html>

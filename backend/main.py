@@ -465,8 +465,12 @@ def export_csv(cutoff: float = 10.0, z_start: int | None = None):
 @app.post("/api/compare")
 def compare(req: CompareRequest):
     _require_loaded()
-    stopes_a, summary_a = _run_cutoff(req.cutoff_a, economics=req.economics_a)
-    stopes_b, summary_b = _run_cutoff(req.cutoff_b, economics=req.economics_b)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        fa = ex.submit(_run_cutoff, req.cutoff_a, None, 0, req.economics_a)
+        fb = ex.submit(_run_cutoff, req.cutoff_b, None, 0, req.economics_b)
+        stopes_a, summary_a = fa.result()
+        stopes_b, summary_b = fb.result()
     return {
         "scenario_a": {"cutoff": req.cutoff_a, "stopes": stopes_a, "summary": summary_a},
         "scenario_b": {"cutoff": req.cutoff_b, "stopes": stopes_b, "summary": summary_b},
