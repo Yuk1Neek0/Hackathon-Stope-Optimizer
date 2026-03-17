@@ -373,7 +373,7 @@ cost     = tonnes × (mining + processing + G&A)
     <div class="pipe-step" style="border-color:var(--blue);">
       <div class="pipe-num">STAGE 1</div>
       <div class="pipe-name">3D Prefix Sums</div>
-      <div class="pipe-detail">Rust + Rayon<br>3-way parallel sliding window</div>
+      <div class="pipe-detail">Rust + Rayon<br>3-way parallel sliding window<br><em style="color:var(--gold);">O(N·W) precompute, O(1) query</em></div>
     </div>
     <div class="pipe-arrow">→</div>
     <div class="pipe-step" style="border-color:var(--green);">
@@ -385,7 +385,7 @@ cost     = tonnes × (mining + processing + G&A)
     <div class="pipe-step" style="border-color:var(--gold);">
       <div class="pipe-num">STAGE 3</div>
       <div class="pipe-name">1D DP per Strip</div>
-      <div class="pipe-detail">22,500 strips parallel<br>non-overlapping selection</div>
+      <div class="pipe-detail">22,500 strips parallel<br>non-overlapping selection<br><em style="color:var(--gold);">O(N_x) per strip</em></div>
     </div>
   </div>
 
@@ -399,13 +399,13 @@ dp[i] = max(
   value[i] + dp[i - STOPE_L - pillar]  <span class="c">// place stope ending at i</span>
 )
       </div>
-      <p class="sub small" style="margin-top:10px;">Exact optimal — not heuristic. Linear O(N_x) per strip. 22,500 strips run fully in parallel via Rayon.</p>
+      <p class="sub small" style="margin-top:10px;">Exact optimal — not heuristic. <em>O(N_x)</em> per strip, <em>O(N_y × N_z)</em> total strips — all run in parallel via Rayon.</p>
     </div>
     <div>
       <h3 style="margin-bottom:10px;">Key Insight: Prefix Sums</h3>
       <div class="card" style="margin-top:0;">
-        <p class="sub small">Pre-compute <em>3D sliding window sums</em> once for the entire block model. Then any stope's WAG, tonnes, gold can be looked up in <strong>O(1)</strong> — a simple array index.</p>
-        <p class="sub small" style="margin-top:8px;">Without prefix sums: 4×1×6 = 24 block reads per stope query.<br>With prefix sums: <em>1 lookup</em> per stope.</p>
+        <p class="sub small">Pre-compute <em>3D sliding window sums</em> <em>(O(N·W))</em> once for the entire block model. Then any stope's WAG, tonnes, gold can be looked up in <strong>O(1)</strong> — a simple array index.</p>
+        <p class="sub small" style="margin-top:8px;">Without prefix sums: 4×1×6 = 24 block reads per stope query.<br>With prefix sums: <em>O(1) — 1 lookup</em> per stope.</p>
         <p class="sub small" style="margin-top:8px;">Cache result as <strong>.npy binary</strong> — reload in 0.1s vs 1.6s recompute.</p>
       </div>
     </div>
