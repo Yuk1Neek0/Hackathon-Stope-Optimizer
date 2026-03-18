@@ -37,6 +37,14 @@
   .slide.active { display: flex; }
   .slide.visible { display: flex; }
 
+  /* ── Print: all slides stacked, one per page ── */
+  @media print {
+    html, body { height: auto; overflow: visible; background: var(--bg) !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #deck { width: 100%; height: auto; position: static; }
+    .slide { position: relative; display: flex !important; width: 100%; height: 100vh; page-break-after: always; break-after: page; }
+    #nav, #hint, #timer-bar, #timer-label { display: none !important; }
+  }
+
   /* ── Nav ── */
   #nav {
     position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
