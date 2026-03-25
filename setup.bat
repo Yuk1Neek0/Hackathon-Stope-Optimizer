@@ -37,7 +37,7 @@ if "%PY_ZIP%"=="" (
 echo [1/3] Setting up Python runtime...
 
 if exist "%PYTHON%" (
-    echo Python already extracted, skipping.
+    echo Python already extracted.
 ) else (
     echo Extracting Python...
     powershell -NoProfile -Command "Expand-Archive -Path '%PY_ZIP%' -DestinationPath '%PYEMBED%' -Force"
@@ -49,6 +49,11 @@ if exist "%PYTHON%" (
     for %%F in ("%PYEMBED%\python*._pth") do (
         powershell -NoProfile -Command "(Get-Content '%%F') -replace '#import site','import site' | Set-Content '%%F'"
     )
+)
+
+if exist "%PIP%" (
+    echo pip already installed.
+) else (
     echo Installing pip...
     "%PYTHON%" "%PORTABLE%\get-pip.py" --no-index --find-links="%WHEELS%" --quiet
     if errorlevel 1 (
@@ -56,7 +61,7 @@ if exist "%PYTHON%" (
         pause
         exit /b 1
     )
-    echo Python ready.
+    echo pip ready.
 )
 
 echo.
