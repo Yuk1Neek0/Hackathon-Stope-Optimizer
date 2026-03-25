@@ -36,7 +36,8 @@ export default function App() {
   const [showUpload, setShowUpload] = useState(false)
   const [showDxfUpload, setShowDxfUpload] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
-  const [dxfStatus, setDxfStatus] = useState(null)  // null | 'uploading' | 'done' | 'error'
+  const [dxfStatus, setDxfStatus] = useState(null)   // null | 'uploading' | 'done' | 'error'
+  const [refStopes, setRefStopes] = useState([])     // stopes from uploaded DXF
 
   // Poll /api/status until model is loaded
   useEffect(() => {
@@ -141,6 +142,8 @@ export default function App() {
       form.append('file', file)
       const res = await fetch('/api/upload/dxf', { method: 'POST', body: form })
       if (!res.ok) throw new Error('Upload failed')
+      const data = await res.json()
+      if (data.stopes?.length) setRefStopes(data.stopes)
       setDxfStatus('done')
       setTimeout(() => { setShowDxfUpload(false); setDxfStatus(null) }, 1800)
     } catch {
@@ -369,7 +372,7 @@ export default function App() {
           </div>
 
           <div className="tab-content">
-            {tab === 0 && <StopViewer3D stopes={stopes} />}
+            {tab === 0 && <StopViewer3D stopes={stopes} refStopes={refStopes} />}
             {tab === 1 && <ReportTable stopes={stopes} summary={summary} />}
             {tab === 2 && <ScenarioCompare goldPrice={goldPrice} />}
             {tab === 3 && <GradeTonnageCurve cutoff={summary?.cutoff_grade_used ?? 10} />}

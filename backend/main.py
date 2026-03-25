@@ -423,7 +423,7 @@ def optimize(req: OptimizeRequest):
 
 @app.post("/api/upload/dxf")
 async def upload_dxf(file: UploadFile = File(...)):
-    """Accept a DXF boundary / constraint file and store it for reference."""
+    """Accept a DXF file, save it, parse stope geometry, and return for 3D visualisation."""
     if not file.filename.lower().endswith(".dxf"):
         raise HTTPException(400, "Only .dxf files are accepted")
     data = await file.read()
@@ -433,7 +433,17 @@ async def upload_dxf(file: UploadFile = File(...)):
     with open(out_path, "wb") as fh:
         fh.write(data)
     log.info("DXF uploaded: %s (%d bytes)", file.filename, len(data))
-    return {"filename": file.filename, "size_bytes": len(data)}
+
+    # Parse stope geometry for immediate 3D visualisation
+    try:
+        import dxf_to_csv as dxf_parser
+        stopes = dxf_parser.parse_dxf_stopes(out_path)
+        log.info("DXF parsed: %d stopes extracted", len(stopes))
+    except Exception as e:
+        log.warning("DXF parse failed: %s", e)
+        stopes = []
+
+    return {"filename": file.filename, "size_bytes": len(data), "stopes": stopes}
 
 
 @app.get("/api/export/dxf")

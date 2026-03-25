@@ -96,6 +96,25 @@ function HoverHighlight({ stope, center }) {
   )
 }
 
+// ── Reference stopes (from uploaded DXF) — cyan wireframe ────────────────────
+function RefStopeMesh({ stopes, center }) {
+  if (!stopes?.length) return null
+  return stopes.map((s, i) => (
+    <mesh
+      key={i}
+      position={[
+        (s.x_min + s.x_max) / 2 - center.x,
+        (s.z_min + s.z_max) / 2 - center.z,
+        (s.y_min + s.y_max) / 2 - center.y,
+      ]}
+      scale={[s.x_max - s.x_min, s.z_max - s.z_min, s.y_max - s.y_min]}
+    >
+      <boxGeometry args={[1, 1, 1]} />
+      <meshBasicMaterial color="#22d3ee" wireframe transparent opacity={0.6} />
+    </mesh>
+  ))
+}
+
 // ── Ore block point cloud ─────────────────────────────────────────────────────
 function OreBlocks({ blockData, center }) {
   const geo = useMemo(() => {
@@ -179,7 +198,7 @@ function AxisLabels({ radius }) {
 // ── Main component ────────────────────────────────────────────────────────────
 const VIEW_MODES = ['Stopes', 'Ore Body', 'Both']
 
-export default function StopViewer3D({ stopes }) {
+export default function StopViewer3D({ stopes, refStopes = [] }) {
   const [displayMode,  setDisplayMode]  = useState('Stopes')
   const [blockData,    setBlockData]    = useState(null)
   const [blockLoading, setBlockLoading] = useState(false)
@@ -221,7 +240,7 @@ export default function StopViewer3D({ stopes }) {
     let yMin=Infinity, yMax=-Infinity
     let zMin=Infinity, zMax=-Infinity
 
-    stopes?.forEach(s => {
+    ;[...(stopes ?? []), ...(refStopes ?? [])].forEach(s => {
       if (s.x_min < xMin) xMin = s.x_min; if (s.x_max > xMax) xMax = s.x_max
       if (s.y_min < yMin) yMin = s.y_min; if (s.y_max > yMax) yMax = s.y_max
       if (s.z_min < zMin) zMin = s.z_min; if (s.z_max > zMax) zMax = s.z_max
@@ -245,7 +264,7 @@ export default function StopViewer3D({ stopes }) {
       radius: Math.max(r, 50),
       gridY:  zMin - cz - 5,
     }
-  }, [stopes, blockData])
+  }, [stopes, refStopes, blockData])
 
   const gradeRange = useMemo(() => {
     if (!stopes || !stopes.length) return { min: 0, max: 20 }
@@ -406,6 +425,9 @@ export default function StopViewer3D({ stopes }) {
             onSelect={setSelected}
           />
         )}
+
+        {/* Reference stopes from uploaded DXF — cyan wireframe */}
+        <RefStopeMesh stopes={refStopes} center={scene.center} />
 
         {/* Hovered stope wireframe */}
         {showStopes && <HoverHighlight stope={hoveredStope} center={scene.center} />}

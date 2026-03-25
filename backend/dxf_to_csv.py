@@ -116,6 +116,51 @@ def dxf_to_csv(dxf_path: str, csv_path: str | None = None) -> str:
     return csv_text
 
 
+def parse_dxf_stopes(dxf_path: str) -> list[dict]:
+    """
+    Parse a DXF file and return stope geometry as a list of dicts
+    suitable for JSON serialisation and 3D visualisation.
+    Each dict has: stope_id, x_min, x_max, y_min, y_max, z_min, z_max,
+                   avg_grade (0 if unknown), layer.
+    """
+    doc = ezdxf.readfile(dxf_path)
+    msp = doc.modelspace()
+    stopes = []
+
+    polylines = list(msp.query("POLYLINE"))
+    if polylines:
+        for i, entity in enumerate(polylines):
+            real_verts = [v for v in entity.vertices if v.dxf.flags == 192]
+            if not real_verts:
+                continue
+            xs = [v.dxf.location.x for v in real_verts]
+            ys = [v.dxf.location.y for v in real_verts]
+            zs = [v.dxf.location.z for v in real_verts]
+            stopes.append({
+                "stope_id":  f"Ref_{i + 1:04d}",
+                "x_min": round(min(xs), 3), "x_max": round(max(xs), 3),
+                "y_min": round(min(ys), 3), "y_max": round(max(ys), 3),
+                "z_min": round(min(zs), 3), "z_max": round(max(zs), 3),
+                "avg_grade": 0.0,
+                "layer": entity.dxf.layer,
+            })
+    else:
+        # OreVista wireframe format — reuse existing logic
+        csv_text = dxf_to_csv(dxf_path)
+        import csv as _csv
+        for row in _csv.DictReader(io.StringIO(csv_text)):
+            stopes.append({
+                "stope_id":  row.get("stope_id", ""),
+                "x_min": float(row["x_min"]), "x_max": float(row["x_max"]),
+                "y_min": float(row["y_min"]), "y_max": float(row["y_max"]),
+                "z_min": float(row["z_min"]), "z_max": float(row["z_max"]),
+                "avg_grade": float(row.get("avg_grade_gt") or 0),
+                "layer": row.get("layer", ""),
+            })
+
+    return stopes
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: python dxf_to_csv.py <input.dxf> [output.csv]")
