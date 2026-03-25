@@ -143,6 +143,7 @@ export default function App() {
       const res = await fetch('/api/upload/dxf', { method: 'POST', body: form })
       if (!res.ok) throw new Error('Upload failed')
       const data = await res.json()
+      console.log('[DXF upload] parsed stopes:', data.stopes?.length ?? 0, data)
       if (data.stopes?.length) setRefStopes(data.stopes)
       setDxfStatus('done')
       setTimeout(() => { setShowDxfUpload(false); setDxfStatus(null) }, 1800)

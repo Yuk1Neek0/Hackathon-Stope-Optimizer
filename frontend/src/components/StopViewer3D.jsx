@@ -276,7 +276,7 @@ export default function StopViewer3D({ stopes, refStopes = [] }) {
   const hoveredStope = hovered !== null ? stopes?.[hovered] : null
 
   // If no stopes AND not in Ore Body mode, show empty state
-  if ((!stopes || !stopes.length) && !showBlocks) {
+  if ((!stopes || !stopes.length) && !showBlocks && !refStopes?.length) {
     return (
       <div className="empty-state">
         <div className="empty-icon">⛏</div>
