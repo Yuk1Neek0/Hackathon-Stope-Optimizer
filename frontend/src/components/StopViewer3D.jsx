@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect, useRef } from 'react'
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js'
 import { createPortal } from 'react-dom'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls, Html, GizmoHelper, GizmoViewport } from '@react-three/drei'
@@ -96,23 +97,45 @@ function HoverHighlight({ stope, center }) {
   )
 }
 
-// ── Reference stopes (from uploaded DXF) — cyan wireframe ────────────────────
+// ── Single reference stope — convex hull of actual vertices ──────────────────
+function RefStope({ stope, center }) {
+  const geo = useMemo(() => {
+    // Mining coords → Three.js: X=Easting, Y=Elevation(Z), Z=Northing(Y)
+    if (stope.vertices?.length >= 4) {
+      const vecs = stope.vertices.map(([x, y, z]) =>
+        new THREE.Vector3(x - center.x, z - center.z, y - center.y)
+      )
+      return new ConvexGeometry(vecs)
+    }
+    // Fallback: bounding box
+    return new THREE.BoxGeometry(
+      stope.x_max - stope.x_min,
+      stope.z_max - stope.z_min,
+      stope.y_max - stope.y_min,
+    )
+  }, [stope, center])
+
+  useEffect(() => () => geo.dispose(), [geo])
+
+  const pos = stope.vertices?.length >= 4
+    ? [0, 0, 0]
+    : [
+        (stope.x_min + stope.x_max) / 2 - center.x,
+        (stope.z_min + stope.z_max) / 2 - center.z,
+        (stope.y_min + stope.y_max) / 2 - center.y,
+      ]
+
+  return (
+    <mesh geometry={geo} position={pos}>
+      <meshBasicMaterial color="#22d3ee" wireframe transparent opacity={0.7} />
+    </mesh>
+  )
+}
+
+// ── Reference stopes (from uploaded DXF) — cyan convex hull ──────────────────
 function RefStopeMesh({ stopes, center }) {
   if (!stopes?.length) return null
-  return stopes.map((s, i) => (
-    <mesh
-      key={i}
-      position={[
-        (s.x_min + s.x_max) / 2 - center.x,
-        (s.z_min + s.z_max) / 2 - center.z,
-        (s.y_min + s.y_max) / 2 - center.y,
-      ]}
-      scale={[s.x_max - s.x_min, s.z_max - s.z_min, s.y_max - s.y_min]}
-    >
-      <boxGeometry args={[1, 1, 1]} />
-      <meshBasicMaterial color="#22d3ee" wireframe transparent opacity={0.6} />
-    </mesh>
-  ))
+  return stopes.map((s, i) => <RefStope key={i} stope={s} center={center} />)
 }
 
 // ── Ore block point cloud ─────────────────────────────────────────────────────

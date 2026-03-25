@@ -141,6 +141,9 @@ def parse_dxf_stopes(dxf_path: str) -> list[dict]:
                 "x_min": round(min(xs), 3), "x_max": round(max(xs), 3),
                 "y_min": round(min(ys), 3), "y_max": round(max(ys), 3),
                 "z_min": round(min(zs), 3), "z_max": round(max(zs), 3),
+                "vertices": [[round(v.dxf.location.x, 3),
+                               round(v.dxf.location.y, 3),
+                               round(v.dxf.location.z, 3)] for v in real_verts],
                 "avg_grade": 0.0,
                 "layer": entity.dxf.layer,
             })
