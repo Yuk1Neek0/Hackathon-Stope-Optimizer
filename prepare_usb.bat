@@ -42,6 +42,7 @@ if exist "%PORTABLE%\get-pip.py" (
 
 echo.
 echo [3/5] Downloading Python package wheels...
+pip download pip setuptools wheel -d "%WHEELS%" --quiet
 pip download -r "%BACKEND%\requirements.txt" -d "%WHEELS%" --platform win_amd64 --python-version 3.12 --only-binary=:all: --quiet
 if errorlevel 1 (
     echo Retrying without platform restriction...
