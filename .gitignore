@@ -13,6 +13,8 @@ frontend/.vite/
 
 # Data files (large CSV — users supply their own)
 data/*.csv
+data/*.gridcache/
+data/**/*.npy
 
 # OS
 .DS_Store
