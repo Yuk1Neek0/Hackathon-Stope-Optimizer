@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import StopDetailModal from './StopDetailModal.jsx'
 
-// Column groups matching Datamine MSO / Deswik.SO industry standard output
+// Column groups for stope report output
 const COLUMNS = [
   // Identity
   { key: 'stope_id',      label: 'Stope ID',          group: 'id',   fmt: v => v,                                               align: 'left'  },
