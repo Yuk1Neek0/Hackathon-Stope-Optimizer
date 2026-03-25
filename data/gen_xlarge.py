@@ -19,10 +19,10 @@ import time
 
 # ── Grid parameters ─────────────────────────────────────────────────────────
 CELL   = 5          # 5-m blocks
-NX, NY, NZ = 400, 90, 250          # blocks → 9M total
+NX, NY, NZ = 420, 100, 250         # blocks → 10.5M total → ~500 MB
 X0, Y0, Z0 = 4502.5, 3602.5, -597.5   # same origin as existing datasets
 
-OUT = os.path.join(os.path.dirname(__file__), "Large Block Model - xlarge.csv")
+OUT = os.path.join(os.path.dirname(__file__), "Large Block Model - xlarge500.csv")
 
 rng = np.random.default_rng(42)
 
@@ -57,7 +57,7 @@ print("Writing CSV...")
 
 with open(OUT, "w", buffering=16*1024*1024) as f:
     # 3 header/metadata rows (skipped by parser.py)
-    f.write(f"Generated XL block model — {NX}x{NY}x{NZ} 5m blocks\n")
+    f.write(f"Generated XL block model — {NX}x{NY}x{NZ} 5m blocks (~500 MB)\n")
     f.write("Gold deposit simulation with 3 ore shoots; cell=5m\n")
     f.write("Units: metres / g/t Au / t/m3\n")
     f.write("IJK,XC,YC,ZC,XINC,YINC,ZINC,AU,DENSITY\n")
@@ -83,7 +83,7 @@ with open(OUT, "w", buffering=16*1024*1024) as f:
         # Density
         np.multiply(grade_2d, 0.008, out=density_2d)
         density_2d += 2.66
-        np.clip(density_2d, 2.66, 2.82, out=density_2d)
+        np.clip(density_2d, 2.66, 3.10, out=density_2d)
 
         # Vectorised row building using numpy column_stack + savetxt-style
         # Build index + coord columns
