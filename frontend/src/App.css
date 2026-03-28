@@ -83,8 +83,7 @@ body {
 .status-pill.error   { background: #7f1d1d; color: var(--danger); }
 
 .main-content {
-  display: grid;
-  grid-template-columns: 300px 1fr;
+  display: flex;
   overflow: hidden;
 }
 
@@ -94,14 +93,94 @@ body {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 16px;
   gap: 16px;
+  flex-shrink: 0;
+  transition: width 0.22s ease;
+}
+
+.panel-toggle {
+  width: 18px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: none;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  cursor: pointer;
+  color: #374151;
+  font-size: 0.65rem;
+  transition: color 0.15s, background 0.15s;
+  writing-mode: vertical-rl;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  font-family: var(--sans);
+}
+.panel-toggle:hover { color: var(--primary); background: #151c2c; }
+
+.summary-panel {
+  flex-shrink: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  overflow-x: hidden;
+  transition: width 0.12s ease;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Combined drag-resize + collapse bar */
+.summary-drag-bar {
+  flex-shrink: 0;
+  width: 14px;
+  cursor: col-resize;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #374151;
+  font-size: 0.55rem;
+  font-weight: 700;
+  font-family: var(--sans);
+  letter-spacing: 0.08em;
+  user-select: none;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  position: relative;
+  z-index: 20;
+}
+.summary-drag-bar .drag-bar-label {
+  writing-mode: vertical-rl;
+  font-size: 0.6rem;
+}
+.summary-drag-bar:hover,
+.summary-drag-bar.dragging {
+  background: #151c2c;
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.summary-drag-bar.collapsed {
+  cursor: pointer;
+}
+
+/* 3D view overlay button hover — brightness lift */
+.view-btn:hover {
+  filter: brightness(1.3);
+  transition: filter 0.12s;
 }
 
 .main-panel {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  flex: 1;
+  min-width: 0;
 }
 
 /* ---- Tabs ---- */
@@ -239,14 +318,19 @@ body {
 .metric-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 1fr;
   gap: 8px;
+  flex: 1;
 }
 
 .metric {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 8px 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .metric-label {
@@ -254,7 +338,7 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-muted);
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
 
 .metric-value {
@@ -349,13 +433,15 @@ tbody td:first-child { text-align: left; color: var(--primary); }
 .highlight { color: var(--primary); }
 
 .runtime-badge {
-  font-size: 0.65rem;
+  font-size: 1rem;
   font-family: var(--mono);
+  font-weight: 700;
   color: var(--accent);
   background: #064e3b33;
-  padding: 2px 8px;
+  padding: 4px 12px;
   border-radius: 99px;
-  border: 1px solid #065f4633;
+  border: 1px solid #065f4655;
+  letter-spacing: 0.03em;
 }
 
 .dim-info {

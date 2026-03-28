@@ -64,9 +64,9 @@ def get_rust_active() -> bool:
 _POOL = ThreadPoolExecutor(max_workers=os.cpu_count() or 4)
 
 # Fixed stope geometry — CORRECTED axis mapping
-STOPE_LENGTH_M    = 20   # X direction (Easting)
-STOPE_THICKNESS_M =  5   # Y direction (Northing) — narrow dimension
-STOPE_HEIGHT_M    = 30   # Z direction (Elevation) — HEIGHT IS VERTICAL
+STOPE_LENGTH_M    = 20   # X direction (Easting)   — official spec: 20 m
+STOPE_THICKNESS_M =  5   # Y direction (Northing)  — official spec:  5 m
+STOPE_HEIGHT_M    = 30   # Z direction (Elevation) — official spec: 30 m
 
 STOPE_L = STOPE_LENGTH_M    // CELL_SIZE   # 4 blocks in X
 STOPE_T = STOPE_THICKNESS_M // CELL_SIZE   # 1 block  in Y

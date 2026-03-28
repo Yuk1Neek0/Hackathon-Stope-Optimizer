@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import ParameterPanel    from './components/ParameterPanel.jsx'
 import StopViewer3D      from './components/StopViewer3D.jsx'
 import ReportTable       from './components/ReportTable.jsx'
@@ -35,7 +35,14 @@ export default function App() {
   const [goldPrice, setGoldPrice] = useState(GOLD_FALLBACK_USD)
   const [showUpload, setShowUpload] = useState(false)
   const [showDxfUpload, setShowDxfUpload] = useState(false)
-  const [showHelp, setShowHelp] = useState(false)
+  const [showHelp,     setShowHelp]     = useState(false)
+  const [showHelpMenu, setShowHelpMenu] = useState(false)
+  const [helpSection,  setHelpSection]  = useState('intro')
+  const [sidebarOpen,  setSidebarOpen]  = useState(true)
+  const [summaryOpen,  setSummaryOpen]  = useState(true)
+  const [summaryWidth, setSummaryWidth] = useState(340)
+  const summaryWidthRef = useRef(340)
+  const isDraggingRef   = useRef(false)
   const [dxfStatus, setDxfStatus] = useState(null)   // null | 'uploading' | 'done' | 'error'
   const [refStopes, setRefStopes] = useState([])     // stopes from uploaded DXF
 
@@ -175,18 +182,76 @@ export default function App() {
         </div>
         <div className="topbar-spacer" />
 
-        {/* Help button */}
-        <button
-          onClick={() => setShowHelp(true)}
-          style={{
-            background: '#f59e0b', border: 'none', borderRadius: 6,
-            color: '#0a0e1a', fontWeight: 700, fontSize: '0.75rem',
-            padding: '5px 12px', cursor: 'pointer', fontFamily: 'Inter, sans-serif',
-            letterSpacing: '0.02em',
-          }}
-        >
-          ? Help
-        </button>
+        {/* Help button + dropdown */}
+        <div style={{ position: 'relative' }}>
+          <button
+            onClick={() => setShowHelpMenu(v => !v)}
+            onMouseEnter={e => { e.currentTarget.style.background = '#f59e0b22'; e.currentTarget.style.color = '#f59e0b' }}
+            onMouseLeave={e => { e.currentTarget.style.background = showHelpMenu ? '#f59e0b22' : 'transparent'; e.currentTarget.style.color = showHelpMenu ? '#f59e0b' : '#9ca3af' }}
+            style={{
+              background: showHelpMenu ? '#f59e0b22' : 'transparent',
+              border: `1px solid ${showHelpMenu ? '#f59e0b' : '#374151'}`, borderRadius: 6,
+              color: showHelpMenu ? '#f59e0b' : '#9ca3af', fontWeight: 600, fontSize: '0.75rem',
+              padding: '5px 12px', cursor: 'pointer', fontFamily: 'Inter, sans-serif',
+              letterSpacing: '0.02em', transition: 'background 0.15s, color 0.15s, border-color 0.15s',
+            }}
+          >
+            Help
+          </button>
+
+          {showHelpMenu && (
+            <>
+              {/* Click-outside overlay */}
+              <div style={{ position: 'fixed', inset: 0, zIndex: 999 }} onClick={() => setShowHelpMenu(false)} />
+              {/* Dropdown */}
+              <div style={{
+                position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 1000,
+                background: '#1e1e1e', border: '1px solid #3d3d3d',
+                borderRadius: 4, minWidth: 260,
+                boxShadow: '0 4px 20px rgba(0,0,0,0.6)',
+                paddingTop: 4, paddingBottom: 4,
+                fontFamily: 'Inter, sans-serif',
+              }}>
+                {[
+                  [
+                    { id: 'intro',     label: 'Welcome to OreVista' },
+                    { id: 'workflow',  label: 'Typical Workflow' },
+                  ],
+                  [
+                    { id: 'viewer',    label: '3D Viewer Controls' },
+                    { id: 'cutoff',    label: 'Cutoff Grade Methods' },
+                    { id: 'algorithm', label: 'Optimization Algorithm' },
+                  ],
+                  [
+                    { id: 'params',    label: 'Economic Parameters' },
+                    { id: 'csv',       label: 'CSV Block Model Format' },
+                    { id: 'compare',   label: 'Compare Scenarios' },
+                  ],
+                  [
+                    { id: 'tech',      label: 'Technology Stack' },
+                  ],
+                ].map((group, gi) => (
+                  <div key={gi}>
+                    {gi > 0 && <div style={{ height: 1, background: '#2d2d2d', margin: '4px 0' }} />}
+                    {group.map(({ id, label }) => (
+                      <button key={id}
+                        onClick={() => { setHelpSection(id); setShowHelp(true); setShowHelpMenu(false) }}
+                        onMouseEnter={e => e.currentTarget.style.background = '#094771'}
+                        onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                        style={{
+                          display: 'block', width: '100%', textAlign: 'left',
+                          padding: '6px 20px', background: 'transparent', border: 'none',
+                          color: '#cccccc', fontSize: '0.82rem', cursor: 'pointer',
+                          fontFamily: 'Inter, sans-serif',
+                        }}
+                      >{label}</button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
 
         {/* Live gold price + NSV */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -206,17 +271,6 @@ export default function App() {
           )}
         </div>
 
-        {/* Download buttons (shown after a run) */}
-        {stopes && stopes.length > 0 && (
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-ghost btn-sm" onClick={handleDownloadDXF}>
-              ↓ DXF
-            </button>
-            <button className="btn btn-ghost btn-sm" onClick={handleDownloadCSV}>
-              ↓ CSV
-            </button>
-          </div>
-        )}
 
         {/* Upload buttons */}
         <button
@@ -328,12 +382,12 @@ export default function App() {
             boxShadow: '0 8px 40px rgba(0,0,0,0.6)',
             display: 'flex', flexDirection: 'column',
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
-              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>? Help — OreVista Manual</span>
-              <button onClick={() => setShowHelp(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.2rem', lineHeight: 1 }}>✕</button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid #2d2d2d', flexShrink: 0, background: '#1e1e1e' }}>
+              <span style={{ fontWeight: 600, fontSize: '0.82rem', color: '#cccccc', fontFamily: 'Inter', letterSpacing: '0.02em' }}>Help</span>
+              <button onClick={() => setShowHelp(false)} style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: '1.1rem', lineHeight: 1 }}>✕</button>
             </div>
             <div style={{ flex: 1, overflow: 'hidden' }}>
-              <HelpPanel />
+              <HelpPanel initialSection={helpSection} />
             </div>
           </div>
         </div>
@@ -341,17 +395,22 @@ export default function App() {
 
       {/* Main layout */}
       <div className="main-content">
-        {/* Sidebar — parameter panel */}
-        <aside className="sidebar">
+        {/* Left sidebar — parameter panel */}
+        <aside className="sidebar" style={{ width: sidebarOpen ? 300 : 0, padding: sidebarOpen ? 16 : 0 }}>
           <ParameterPanel
             onRun={handleRun}
             loading={loading || status === 'loading'}
-            summary={summary}
+            summary={null}
             loadTime={loadTime}
             goldPrice={goldPrice}
             modelStatus={status}
           />
         </aside>
+
+        {/* Left sidebar toggle */}
+        <button className="panel-toggle" onClick={() => setSidebarOpen(v => !v)} title={sidebarOpen ? 'Collapse parameters' : 'Expand parameters'}>
+          {sidebarOpen ? '◀ PARAMS' : '▶ PARAMS'}
+        </button>
 
         {/* Content pane with tabs */}
         <main className="main-panel">
@@ -373,16 +432,112 @@ export default function App() {
           </div>
 
           <div className="tab-content">
-            {tab === 0 && <StopViewer3D stopes={stopes} refStopes={refStopes} />}
-            {tab === 1 && <ReportTable stopes={stopes} summary={summary} />}
+            {tab === 0 && <StopViewer3D stopes={stopes} refStopes={refStopes} onDownloadDxf={stopes?.length ? handleDownloadDXF : null} />}
+            {tab === 1 && <ReportTable stopes={stopes} summary={summary} onDownloadCsv={handleDownloadCSV} />}
             {tab === 2 && <ScenarioCompare goldPrice={goldPrice} />}
             {tab === 3 && <GradeTonnageCurve cutoff={summary?.cutoff_grade_used ?? 10} />}
-            {/* Always mounted so CPU polling & history survive tab switches */}
             <div style={{ display: tab === 4 ? 'contents' : 'none' }}>
               <PerformancePanel visible={tab === 4} />
             </div>
           </div>
         </main>
+
+        {/* Combined drag-resize + collapse bar — only on 3D View tab */}
+        {summary && tab === 0 && (
+          <div
+            className={`summary-drag-bar${summaryOpen ? '' : ' collapsed'}`}
+            title={summaryOpen ? 'Drag to resize · Click to collapse' : 'Click to expand results'}
+            onMouseDown={e => {
+              e.preventDefault()
+              const startX = e.clientX
+              const startW = summaryWidthRef.current
+              let dragged = false
+              const el = e.currentTarget
+              el.classList.add('dragging')
+              const onMove = ev => {
+                const delta = startX - ev.clientX
+                if (Math.abs(delta) > 4) dragged = true
+                if (dragged) {
+                  const w = Math.max(220, Math.min(700, startW + delta))
+                  summaryWidthRef.current = w
+                  setSummaryWidth(w)
+                }
+              }
+              const onUp = () => {
+                el.classList.remove('dragging')
+                if (!dragged) setSummaryOpen(v => !v)
+                window.removeEventListener('mousemove', onMove)
+                window.removeEventListener('mouseup', onUp)
+              }
+              window.addEventListener('mousemove', onMove)
+              window.addEventListener('mouseup', onUp)
+            }}
+          >
+            <span>{summaryOpen ? '▶' : '◀'}</span>
+            <span className="drag-bar-label">RESULTS</span>
+          </div>
+        )}
+
+        {/* Right summary panel — only on 3D View tab */}
+        {summary && tab === 0 && (
+          <div className="summary-panel" style={{ width: summaryOpen ? summaryWidth : 0 }}>
+            {summaryOpen && (
+              <div style={{ padding: 12, minWidth: summaryWidth - 24, flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
+                  <span style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
+                    Run Results
+                  </span>
+                  {summary.runtime_ms != null && (
+                    <span className="runtime-badge">{summary.runtime_ms} ms</span>
+                  )}
+                </div>
+                <div className="metric-grid">
+                  {[
+                    { label: 'Economic Stopes', value: summary.total_stopes?.toLocaleString(),                                    color: 'var(--text)' },
+                    { label: 'Mining Levels',   value: summary.mining_levels,                                                      color: 'var(--text)' },
+                    { label: 'Head Grade',       value: summary.avg_grade_gt?.toFixed(2) + ' g/t',                                 color: '#fbbf24' },
+                    { label: 'Dilution',         value: (summary.overall_dilution_pct ?? 0).toFixed(1) + '%',                      color: '#f59e0b' },
+                    { label: 'Contained Au',     value: (summary.total_gold_oz / 1000).toFixed(1) + ' koz',                       color: '#fbbf24' },
+                    { label: 'Total Gold',       value: (summary.total_gold_oz * 31.1035 / 1000).toFixed(0) + ' kg',              color: '#fbbf24' },
+                    { label: 'Recovered Au',     value: ((summary.total_recovered_oz ?? 0) / 1000).toFixed(1) + ' koz',           color: 'var(--accent)' },
+                    { label: 'Ore Mined',        value: (summary.total_ore_tonnes / 1e6).toFixed(2) + ' Mt',                      color: 'var(--text)' },
+                    { label: 'Avg NSR',          value: '$' + (summary.avg_nsr_per_t ?? 0).toFixed(0) + '/t',                     color: 'var(--accent)' },
+                  ].map(({ label, value, color }) => (
+                    <div key={label} className="metric">
+                      <div className="metric-label">{label}</div>
+                      <div className="metric-value" style={{ color, fontSize: '0.88rem' }}>{value}</div>
+                    </div>
+                  ))}
+                  {summary.total_nsv_usd != null && (
+                    <div className="metric" style={{ gridColumn: 'span 2' }}>
+                      <div className="metric-label">Total NSR (net)</div>
+                      <div className="metric-value" style={{ color: summary.total_nsv_usd >= 0 ? 'var(--accent)' : '#ef4444', fontSize: '0.95rem' }}>
+                        ${(summary.total_nsv_usd / 1e6).toFixed(1)}M USD
+                      </div>
+                    </div>
+                  )}
+                  <div className="metric" style={{ gridColumn: 'span 2' }}>
+                    <div className="metric-label">Gross Revenue @ ${goldPrice.toLocaleString()}/oz</div>
+                    <div className="metric-value green" style={{ fontSize: '0.95rem' }}>
+                      ${(summary.total_gold_oz * goldPrice / 1e6).toFixed(1)}M USD
+                    </div>
+                  </div>
+                </div>
+                {summary.level_elevations?.length > 0 && (
+                  <div style={{ fontSize: '0.62rem', color: 'var(--text-muted)', fontFamily: 'var(--mono)', marginTop: 4 }}>
+                    Levels (m): {summary.level_elevations.slice(0, 4).join(', ')}
+                    {summary.level_elevations.length > 4 && ` +${summary.level_elevations.length - 4} more`}
+                  </div>
+                )}
+                {loadTime != null && (
+                  <div style={{ fontSize: '0.6rem', color: '#374151', textAlign: 'center', marginTop: 4 }}>
+                    Model loaded in {loadTime}s
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

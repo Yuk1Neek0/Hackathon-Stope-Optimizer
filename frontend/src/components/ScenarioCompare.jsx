@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 
 const DEFAULT_ECON = {
   gold_price_usd:        5200.0,
@@ -25,7 +25,7 @@ const METRICS = [
   { key: 'runtime_ms',      label: 'Runtime (ms)',          fmt: v => v,                                                   group: 'Meta' },
 ]
 
-function EconSection({ label, econ, onChange, color }) {
+function EconSection({ label, econ, onChange, color, goldPrice }) {
   const set = (k, v) => onChange({ ...econ, [k]: v })
   const field = (lbl, key, unit, min, max, step) => (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 80px', alignItems: 'center', gap: 6, marginBottom: 6 }}>
@@ -45,8 +45,14 @@ function EconSection({ label, econ, onChange, color }) {
       border: `1px solid ${color}44`, borderRadius: 'var(--radius)',
       padding: '10px 12px', background: `${color}08`,
     }}>
-      <div style={{ fontSize: '0.75rem', fontWeight: 700, color, marginBottom: 8 }}>{label}</div>
-      {field('Gold Price',         'gold_price_usd',        'USD/oz',  500,  15000, 1)}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ fontSize: '0.75rem', fontWeight: 700, color }}>{label}</span>
+        {goldPrice && (
+          <span style={{ fontSize: '0.68rem', color: '#f59e0b', fontFamily: 'var(--mono)', fontWeight: 600 }}>
+            Au ${goldPrice.toLocaleString()}/oz (auto)
+          </span>
+        )}
+      </div>
       {field('Mining Cost',        'mining_cost_per_t',     'USD/t',   0,    200,   1)}
       {field('Processing Cost',    'processing_cost_per_t', 'USD/t',   0,    200,   1)}
       {field('Refining+Transport', 'refining_cost_per_oz',  'USD/oz',  0,    100,   0.5)}
@@ -61,8 +67,17 @@ function EconSection({ label, econ, onChange, color }) {
 export default function ScenarioCompare({ goldPrice }) {
   const [cutoffA, setCutoffA] = useState(3.0)
   const [cutoffB, setCutoffB] = useState(1.5)
+  const [zStartA, setZStartA] = useState('auto')
+  const [zStartB, setZStartB] = useState('auto')
   const [econA,   setEconA]   = useState({ ...DEFAULT_ECON, gold_price_usd: goldPrice ?? DEFAULT_ECON.gold_price_usd })
   const [econB,   setEconB]   = useState({ ...DEFAULT_ECON, gold_price_usd: goldPrice ?? DEFAULT_ECON.gold_price_usd })
+
+  useEffect(() => {
+    if (goldPrice) {
+      setEconA(prev => ({ ...prev, gold_price_usd: goldPrice }))
+      setEconB(prev => ({ ...prev, gold_price_usd: goldPrice }))
+    }
+  }, [goldPrice])
   const [result,  setResult]  = useState(null)
   const [loading, setLoading] = useState(false)
   const [error,   setError]   = useState(null)
@@ -89,6 +104,8 @@ export default function ScenarioCompare({ goldPrice }) {
         body: JSON.stringify({
           cutoff_a:    cutoffA,
           cutoff_b:    cutoffB,
+          z_start_a:   zStartA === 'auto' ? null : parseInt(zStartA),
+          z_start_b:   zStartB === 'auto' ? null : parseInt(zStartB),
           economics_a: toApiEcon(econA),
           economics_b: toApiEcon(econB),
         }),
@@ -120,24 +137,42 @@ export default function ScenarioCompare({ goldPrice }) {
       {/* Scenario inputs */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div>
-          <div style={{ marginBottom: 8 }}>
-            <div className="field">
+          <div style={{ marginBottom: 8, display: 'flex', gap: 8 }}>
+            <div className="field" style={{ flex: 1 }}>
               <label style={{ color: '#f59e0b', fontWeight: 700 }}>Scenario A — Cutoff Grade (g/t)</label>
               <input type="number" min={0.1} max={30} step={0.5} value={cutoffA}
                 onChange={e => setCutoffA(parseFloat(e.target.value))} />
             </div>
+            <div className="field" style={{ width: 140 }}>
+              <label style={{ color: '#f59e0b', fontWeight: 700 }}>Z Level Start</label>
+              <select value={zStartA} onChange={e => setZStartA(e.target.value)}>
+                <option value="auto">Auto (best)</option>
+                {[0,1,2,3,4,5].map(n => (
+                  <option key={n} value={n}>Offset {n} ({n*5} m)</option>
+                ))}
+              </select>
+            </div>
           </div>
-          <EconSection label="Scenario A Economics" econ={econA} onChange={setEconA} color="#f59e0b" />
+          <EconSection label="Scenario A Economics" econ={econA} onChange={setEconA} color="#f59e0b" goldPrice={goldPrice} />
         </div>
         <div>
-          <div style={{ marginBottom: 8 }}>
-            <div className="field">
+          <div style={{ marginBottom: 8, display: 'flex', gap: 8 }}>
+            <div className="field" style={{ flex: 1 }}>
               <label style={{ color: '#10b981', fontWeight: 700 }}>Scenario B — Cutoff Grade (g/t)</label>
               <input type="number" min={0.1} max={30} step={0.5} value={cutoffB}
                 onChange={e => setCutoffB(parseFloat(e.target.value))} />
             </div>
+            <div className="field" style={{ width: 140 }}>
+              <label style={{ color: '#10b981', fontWeight: 700 }}>Z Level Start</label>
+              <select value={zStartB} onChange={e => setZStartB(e.target.value)}>
+                <option value="auto">Auto (best)</option>
+                {[0,1,2,3,4,5].map(n => (
+                  <option key={n} value={n}>Offset {n} ({n*5} m)</option>
+                ))}
+              </select>
+            </div>
           </div>
-          <EconSection label="Scenario B Economics" econ={econB} onChange={setEconB} color="#10b981" />
+          <EconSection label="Scenario B Economics" econ={econB} onChange={setEconB} color="#10b981" goldPrice={goldPrice} />
         </div>
       </div>
 
@@ -155,8 +190,8 @@ export default function ScenarioCompare({ goldPrice }) {
           <thead>
             <tr>
               <th style={{ textAlign: 'left', padding: '8px 12px', color: 'var(--text-muted)', borderBottom: '1px solid var(--border)', fontFamily: 'var(--mono)' }}>Metric</th>
-              <th style={{ textAlign: 'right', padding: '8px 12px', color: '#f59e0b', borderBottom: '1px solid var(--border)', fontFamily: 'var(--mono)' }}>A — {cutoffA} g/t</th>
-              <th style={{ textAlign: 'right', padding: '8px 12px', color: '#10b981', borderBottom: '1px solid var(--border)', fontFamily: 'var(--mono)' }}>B — {cutoffB} g/t</th>
+              <th style={{ textAlign: 'right', padding: '8px 12px', color: '#f59e0b', borderBottom: '1px solid var(--border)', fontFamily: 'var(--mono)' }}>A — {cutoffA} g/t {zStartA !== 'auto' ? `· Z+${zStartA}` : ''}</th>
+              <th style={{ textAlign: 'right', padding: '8px 12px', color: '#10b981', borderBottom: '1px solid var(--border)', fontFamily: 'var(--mono)' }}>B — {cutoffB} g/t {zStartB !== 'auto' ? `· Z+${zStartB}` : ''}</th>
               <th style={{ textAlign: 'right', padding: '8px 12px', color: 'var(--text-muted)', borderBottom: '1px solid var(--border)', fontFamily: 'var(--mono)' }}>Δ B vs A</th>
             </tr>
           </thead>

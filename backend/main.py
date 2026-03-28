@@ -164,8 +164,10 @@ class OptimizeRequest(BaseModel):
     economics:     EconomicParams = Field(default_factory=EconomicParams)
 
 class CompareRequest(BaseModel):
-    cutoff_a:   float         = Field(default=3.0,  ge=0.0)
-    cutoff_b:   float         = Field(default=1.5,  ge=0.0)
+    cutoff_a:    float          = Field(default=3.0,  ge=0.0)
+    cutoff_b:    float          = Field(default=1.5,  ge=0.0)
+    z_start_a:   int | None     = Field(default=None, ge=0, le=5)
+    z_start_b:   int | None     = Field(default=None, ge=0, le=5)
     economics_a: EconomicParams = Field(default_factory=EconomicParams)
     economics_b: EconomicParams = Field(default_factory=EconomicParams)
 
@@ -477,8 +479,8 @@ def compare(req: CompareRequest):
     _require_loaded()
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=2) as ex:
-        fa = ex.submit(_run_cutoff, req.cutoff_a, None, 0, req.economics_a)
-        fb = ex.submit(_run_cutoff, req.cutoff_b, None, 0, req.economics_b)
+        fa = ex.submit(_run_cutoff, req.cutoff_a, req.z_start_a, 0, req.economics_a)
+        fb = ex.submit(_run_cutoff, req.cutoff_b, req.z_start_b, 0, req.economics_b)
         stopes_a, summary_a = fa.result()
         stopes_b, summary_b = fb.result()
     return {

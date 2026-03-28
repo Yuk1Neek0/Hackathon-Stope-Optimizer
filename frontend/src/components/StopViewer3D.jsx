@@ -126,7 +126,7 @@ function RefStope({ stope, center }) {
       ]
 
   return (
-    <mesh geometry={geo} position={pos}>
+    <mesh geometry={geo} position={pos} raycast={() => null}>
       <meshBasicMaterial color="#22d3ee" wireframe transparent opacity={0.7} />
     </mesh>
   )
@@ -218,22 +218,35 @@ function AxisLabels({ radius }) {
   )
 }
 
-// ── Main component ────────────────────────────────────────────────────────────
-const VIEW_MODES = ['Stopes', 'Ore Body', 'Both']
+// ── Camera capture — exposes live camera to outside Canvas ────────────────────
+function CameraCapture({ cameraRef }) {
+  const { camera } = useThree()
+  useEffect(() => { cameraRef.current = camera })
+  return null
+}
 
-export default function StopViewer3D({ stopes, refStopes = [] }) {
-  const [displayMode,  setDisplayMode]  = useState('Stopes')
+// ── Main component ────────────────────────────────────────────────────────────
+export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) {
+  const [showStopes,   setShowStopes]   = useState(true)
+  const [showBlocks,   setShowBlocks]   = useState(false)
   const [blockData,    setBlockData]    = useState(null)
   const [blockLoading, setBlockLoading] = useState(false)
   const [blockError,   setBlockError]   = useState(null)
   const [minGrade,     setMinGrade]     = useState(0.5)
   const [view,         setView]         = useState('3D')
-  const [hovered,      setHovered]      = useState(null)   // instance index
-  const [selected,     setSelected]     = useState(null)   // stope object
-  const ctrlRef = useRef()
-
-  const showBlocks = displayMode === 'Ore Body' || displayMode === 'Both'
-  const showStopes = displayMode === 'Stopes'   || displayMode === 'Both'
+  const [showDxf,      setShowDxf]      = useState(true)
+  const [hovered,      setHovered]      = useState(null)
+  const [selected,     setSelected]     = useState(null)
+  const [snipMode,       setSnipMode]       = useState(false)
+  const [snipFilter,     setSnipFilter]     = useState(null)
+  const [snipDrag,       setSnipDrag]       = useState(null)
+  const [snipRect,       setSnipRect]       = useState(null)
+  const [shotMode,       setShotMode]       = useState(false)  // screenshot area select
+  const [shotDrag,       setShotDrag]       = useState(null)
+  const [shotRect,       setShotRect]       = useState(null)
+  const ctrlRef      = useRef()
+  const containerRef = useRef()
+  const cameraRef    = useRef()
 
   useEffect(() => {
     if (!showBlocks) return
@@ -296,7 +309,13 @@ export default function StopViewer3D({ stopes, refStopes = [] }) {
     return { min: minG, max: maxG }
   }, [stopes])
 
-  const hoveredStope = hovered !== null ? stopes?.[hovered] : null
+  const filteredStopes = useMemo(() => {
+    if (!stopes?.length || !snipFilter) return stopes
+    const ids = new Set(snipFilter)
+    return stopes.filter(s => ids.has(s.stope_id))
+  }, [stopes, snipFilter])
+
+  const hoveredStope = hovered !== null ? filteredStopes?.[hovered] : null
 
   // If no stopes AND not in Ore Body mode, show empty state
   if ((!stopes || !stopes.length) && !showBlocks && !refStopes?.length) {
@@ -308,27 +327,146 @@ export default function StopViewer3D({ stopes, refStopes = [] }) {
     )
   }
 
-  return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+  const handleSnipMouseDown = e => {
+    if (!snipMode && !shotMode) return
+    const rect = containerRef.current.getBoundingClientRect()
+    const pt = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+    if (snipMode) { setSnipDrag(pt); setSnipRect(null) }
+    if (shotMode) { setShotDrag(pt); setShotRect(null) }
+  }
+  const handleSnipMouseMove = e => {
+    const rect = containerRef.current.getBoundingClientRect()
+    const pt = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+    if (snipMode && snipDrag) setSnipRect({ x1: snipDrag.x, y1: snipDrag.y, x2: pt.x, y2: pt.y })
+    if (shotMode && shotDrag) setShotRect({ x1: shotDrag.x, y1: shotDrag.y, x2: pt.x, y2: pt.y })
+  }
+  const handleSnipMouseUp = () => {
+    if (snipMode && snipDrag) {
+      if (snipRect && cameraRef.current && stopes?.length && containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect()
+        const xMin = Math.min(snipRect.x1, snipRect.x2)
+        const xMax = Math.max(snipRect.x1, snipRect.x2)
+        const yMin = Math.min(snipRect.y1, snipRect.y2)
+        const yMax = Math.max(snipRect.y1, snipRect.y2)
+        if (xMax - xMin > 5 && yMax - yMin > 5) {
+          const cam = cameraRef.current
+          const ids = stopes.filter(s => {
+            const cx3 = (s.x_min + s.x_max) / 2 - scene.center.x
+            const cy3 = (s.z_min + s.z_max) / 2 - scene.center.z
+            const cz3 = (s.y_min + s.y_max) / 2 - scene.center.y
+            const vec = new THREE.Vector3(cx3, cy3, cz3).project(cam)
+            const px = (vec.x + 1) / 2 * rect.width
+            const py = (-vec.y + 1) / 2 * rect.height
+            return px >= xMin && px <= xMax && py >= yMin && py <= yMax
+          }).map(s => s.stope_id)
+          setSnipFilter(ids.length ? ids : null)
+        }
+      }
+      setSnipDrag(null); setSnipRect(null); setSnipMode(false)
+    }
+    if (shotMode && shotDrag) {
+      if (shotRect && containerRef.current) {
+        const xMin = Math.min(shotRect.x1, shotRect.x2)
+        const xMax = Math.max(shotRect.x1, shotRect.x2)
+        const yMin = Math.min(shotRect.y1, shotRect.y2)
+        const yMax = Math.max(shotRect.y1, shotRect.y2)
+        const w = xMax - xMin, h = yMax - yMin
+        const canvas = containerRef.current.querySelector('canvas')
+        if (canvas && w > 5 && h > 5) {
+          const dpr = canvas.width / containerRef.current.getBoundingClientRect().width
+          const crop = document.createElement('canvas')
+          crop.width = w * dpr; crop.height = h * dpr
+          crop.getContext('2d').drawImage(canvas, xMin * dpr, yMin * dpr, w * dpr, h * dpr, 0, 0, crop.width, crop.height)
+          const link = document.createElement('a')
+          link.download = 'stope-view.png'
+          link.href = crop.toDataURL('image/png')
+          link.click()
+        }
+      }
+      setShotDrag(null); setShotRect(null); setShotMode(false)
+    }
+  }
 
-      {/* ── Display mode toggle (top-left) ── */}
+  return (
+    <div
+      ref={containerRef}
+      style={{ position: 'relative', width: '100%', height: '100%', cursor: (snipMode || shotMode) ? 'crosshair' : 'default' }}
+      onMouseDown={handleSnipMouseDown}
+      onMouseMove={handleSnipMouseMove}
+      onMouseUp={handleSnipMouseUp}
+    >
+
+      {/* ── Display toggles (top-left) ── */}
       <div style={{
         position: 'absolute', top: 8, left: 8, zIndex: 10,
         display: 'flex', alignItems: 'center', gap: 6,
         background: '#111827cc', border: '1px solid #1f2937',
         borderRadius: 8, padding: '6px 10px', backdropFilter: 'blur(4px)',
       }}>
-        {VIEW_MODES.map(mode => (
-          <button key={mode} onClick={() => setDisplayMode(mode)} style={{
-            background: displayMode === mode ? '#f59e0b' : 'transparent',
-            border: `1px solid ${displayMode === mode ? '#f59e0b' : '#374151'}`,
-            borderRadius: 5, color: displayMode === mode ? '#0a0e1a' : '#9ca3af',
-            fontSize: '0.7rem', fontWeight: displayMode === mode ? 700 : 400,
+        {/* Stopes toggle */}
+        {stopes?.length > 0 && (
+          <button
+            className="view-btn"
+            title={showStopes ? 'Hide optimized stopes' : 'Show optimized stopes'}
+            onClick={() => setShowStopes(v => !v)} style={{
+            background: showStopes ? '#f59e0b22' : 'transparent',
+            border: `1px solid ${showStopes ? '#f59e0b' : '#374151'}`,
+            borderRadius: 5, color: showStopes ? '#f59e0b' : '#6b7280',
+            fontSize: '0.7rem', fontWeight: showStopes ? 700 : 400,
             padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter',
-          }}>
-            {mode}
-          </button>
-        ))}
+          }}>Stopes</button>
+        )}
+
+        {/* Ore Body toggle */}
+        <button
+          className="view-btn"
+          title={showBlocks ? 'Hide ore body block model' : 'Show ore body block model (coloured by grade)'}
+          onClick={() => setShowBlocks(v => !v)} style={{
+          background: showBlocks ? '#60a5fa22' : 'transparent',
+          border: `1px solid ${showBlocks ? '#60a5fa' : '#374151'}`,
+          borderRadius: 5, color: showBlocks ? '#60a5fa' : '#6b7280',
+          fontSize: '0.7rem', fontWeight: showBlocks ? 700 : 400,
+          padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter',
+        }}>Ore Body</button>
+
+        {/* Imported DXF toggle */}
+        {refStopes?.length > 0 && (
+          <>
+            <div style={{ width: 1, height: 16, background: '#1f2937' }} />
+            <button
+              className="view-btn"
+              title={showDxf ? 'Hide imported DXF reference geometry' : 'Show imported DXF reference geometry'}
+              onClick={() => setShowDxf(v => !v)} style={{
+              background: showDxf ? '#22d3ee22' : 'transparent',
+              border: `1px solid ${showDxf ? '#22d3ee' : '#374151'}`,
+              borderRadius: 5, color: showDxf ? '#22d3ee' : '#6b7280',
+              fontSize: '0.7rem', fontWeight: showDxf ? 700 : 400,
+              padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter',
+            }}>Imported DXF</button>
+          </>
+        )}
+
+        {/* Snip Area Filter */}
+        {stopes?.length > 0 && (
+          <>
+            <div style={{ width: 1, height: 16, background: '#1f2937' }} />
+            <button
+              className="view-btn"
+              title={snipFilter ? 'Clear area filter — show all stopes' : snipMode ? 'Drawing selection… release to filter' : 'Drag a rectangle to filter visible stopes by area'}
+              onClick={() => {
+              if (snipFilter) { setSnipFilter(null); setSnipMode(false) }
+              else setSnipMode(v => !v)
+            }} style={{
+              background: (snipMode || snipFilter) ? '#8b5cf622' : 'transparent',
+              border: `1px solid ${(snipMode || snipFilter) ? '#8b5cf6' : '#374151'}`,
+              borderRadius: 5, color: (snipMode || snipFilter) ? '#8b5cf6' : '#6b7280',
+              fontSize: '0.7rem', fontWeight: (snipMode || snipFilter) ? 700 : 400,
+              padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter',
+            }}>
+              {snipMode ? '✂ Draw…' : snipFilter ? `✂ ${filteredStopes?.length} shown  ✕` : '✂ Snip'}
+            </button>
+          </>
+        )}
 
         {showBlocks && (
           <>
@@ -363,13 +501,60 @@ export default function StopViewer3D({ stopes, refStopes = [] }) {
         )}
       </div>
 
-      {/* ── Camera presets (top-right) ── */}
+      {/* Snip instruction hint */}
+      {snipMode && (
+        <div style={{
+          position: 'absolute', top: 44, left: 8, zIndex: 20,
+          background: '#1a0d2e', border: '1px solid #8b5cf6',
+          borderRadius: 6, padding: '6px 12px',
+          fontSize: '0.65rem', color: '#a78bfa', pointerEvents: 'none',
+        }}>
+          Click and drag to select an area — release to filter
+        </div>
+      )}
+
+      {/* Snip selection rectangle overlay */}
+      {snipRect && (
+        <div style={{
+          position: 'absolute',
+          left: Math.min(snipRect.x1, snipRect.x2),
+          top:  Math.min(snipRect.y1, snipRect.y2),
+          width:  Math.abs(snipRect.x2 - snipRect.x1),
+          height: Math.abs(snipRect.y2 - snipRect.y1),
+          border: '2px dashed #8b5cf6',
+          background: '#8b5cf611',
+          pointerEvents: 'none',
+          zIndex: 20,
+        }} />
+      )}
+
+      {/* Screenshot selection rect overlay */}
+      {shotRect && (
+        <div style={{
+          position: 'absolute',
+          left: Math.min(shotRect.x1, shotRect.x2),
+          top:  Math.min(shotRect.y1, shotRect.y2),
+          width:  Math.abs(shotRect.x2 - shotRect.x1),
+          height: Math.abs(shotRect.y2 - shotRect.y1),
+          border: '2px dashed #22d3ee',
+          background: '#22d3ee11',
+          pointerEvents: 'none',
+          zIndex: 20,
+        }} />
+      )}
+
+      {/* ── Camera presets + screenshot (top-right) ── */}
       <div style={{
         position: 'absolute', top: 8, right: 8, zIndex: 10,
         display: 'flex', gap: 4,
       }}>
-        {Object.keys(PRESETS).map(v => (
-          <button key={v} onClick={() => setView(v)} style={{
+        {Object.entries({
+          '3D':            'Perspective 3D view',
+          'Long Section':  'Long section — looking North along strike',
+          'Plan View':     'Plan view — looking straight down',
+          'Cross Section': 'Cross section — looking East across strike',
+        }).map(([v, hint]) => (
+          <button key={v} className="view-btn" title={hint} onClick={() => setView(v)} style={{
             background: view === v ? '#f59e0b' : '#111827cc',
             border: `1px solid ${view === v ? '#f59e0b' : '#1f2937'}`,
             borderRadius: 6, color: view === v ? '#0a0e1a' : '#9ca3af',
@@ -380,6 +565,51 @@ export default function StopViewer3D({ stopes, refStopes = [] }) {
             {v}
           </button>
         ))}
+        {onDownloadDxf && (
+          <button
+            className="view-btn"
+            onClick={onDownloadDxf}
+            title="Export stopes as DXF"
+            style={{
+              background: '#111827cc', border: '1px solid #1f2937',
+              borderRadius: 6, color: '#9ca3af',
+              fontSize: '0.68rem', padding: '4px 8px', cursor: 'pointer',
+              fontFamily: 'Inter', backdropFilter: 'blur(4px)',
+            }}
+          >↓ DXF</button>
+        )}
+        {/* Screenshot — full window */}
+        <button
+          onClick={() => {
+            const canvas = containerRef.current?.querySelector('canvas')
+            if (!canvas) return
+            const link = document.createElement('a')
+            link.download = 'stope-view.png'
+            link.href = canvas.toDataURL('image/png')
+            link.click()
+          }}
+          className="view-btn"
+          title="Save full 3D view as PNG"
+          style={{
+            background: '#111827cc', border: '1px solid #1f2937',
+            borderRadius: 6, color: '#9ca3af',
+            fontSize: '0.68rem', padding: '4px 8px', cursor: 'pointer',
+            fontFamily: 'Inter', backdropFilter: 'blur(4px)',
+          }}
+        >Screenshot</button>
+        {/* Screenshot — area select */}
+        <button
+          onClick={() => setShotMode(v => !v)}
+          className="view-btn"
+          title={shotMode ? 'Cancel area screenshot' : 'Drag to screenshot a specific area'}
+          style={{
+            background: shotMode ? '#22d3ee22' : '#111827cc',
+            border: `1px solid ${shotMode ? '#22d3ee' : '#1f2937'}`,
+            borderRadius: 6, color: shotMode ? '#22d3ee' : '#9ca3af',
+            fontSize: '0.68rem', padding: '4px 8px', cursor: 'pointer',
+            fontFamily: 'Inter', backdropFilter: 'blur(4px)',
+          }}
+        >{shotMode ? '✂ Draw…' : '✂ Crop'}</button>
       </div>
 
       {/* ── Grade color bar (bottom-right) ── */}
@@ -408,7 +638,7 @@ export default function StopViewer3D({ stopes, refStopes = [] }) {
         lineHeight: 1.5,
       }}>
         <div style={{ color: '#4b5563' }}>
-          {(stopes?.length ?? 0).toLocaleString()} stopes
+          {(filteredStopes?.length ?? 0).toLocaleString()}{snipFilter ? ` / ${stopes?.length ?? 0}` : ''} stopes
           {hoveredStope && <span style={{ color: '#f59e0b' }}> · {hoveredStope.stope_id}</span>}
         </div>
         <div>Left drag: rotate · Right drag: pan · Scroll: zoom · Click: details</div>
@@ -418,15 +648,18 @@ export default function StopViewer3D({ stopes, refStopes = [] }) {
       <Canvas
         style={{ width: '100%', height: '100%', background: '#060b14' }}
         camera={{ position: [scene.radius * 0.9, scene.radius * 0.6, scene.radius * 0.9], fov: 45 }}
-        gl={{ antialias: true, alpha: false }}
+        gl={{ antialias: true, alpha: false, preserveDrawingBuffer: true }}
       >
         {/* Lighting */}
         <ambientLight intensity={0.45} />
         <directionalLight position={[1, 2, 1.5]} intensity={0.9} castShadow={false} />
         <directionalLight position={[-1, 0.5, -1]} intensity={0.25} />
 
+        {/* Expose camera to snip tool */}
+        <CameraCapture cameraRef={cameraRef} />
+
         {/* Controls */}
-        <OrbitControls ref={ctrlRef} makeDefault enableDamping dampingFactor={0.08} />
+        <OrbitControls ref={ctrlRef} makeDefault enableDamping dampingFactor={0.08} enabled={!snipMode && !shotMode} />
         <CameraController view={view} radius={scene.radius} ctrlRef={ctrlRef} />
 
         {/* Ground grid */}
@@ -439,9 +672,9 @@ export default function StopViewer3D({ stopes, refStopes = [] }) {
         <AxisLabels radius={scene.radius * 0.9} />
 
         {/* Stope instanced mesh */}
-        {showStopes && stopes?.length > 0 && (
+        {showStopes && filteredStopes?.length > 0 && (
           <StopeMesh
-            stopes={stopes}
+            stopes={filteredStopes}
             center={scene.center}
             gradeRange={gradeRange}
             onHover={setHovered}
@@ -450,7 +683,7 @@ export default function StopViewer3D({ stopes, refStopes = [] }) {
         )}
 
         {/* Reference stopes from uploaded DXF — cyan wireframe */}
-        <RefStopeMesh stopes={refStopes} center={scene.center} />
+        {showDxf && <RefStopeMesh stopes={refStopes} center={scene.center} />}
 
         {/* Hovered stope wireframe */}
         {showStopes && <HoverHighlight stope={hoveredStope} center={scene.center} />}

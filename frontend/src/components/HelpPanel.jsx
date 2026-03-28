@@ -1,145 +1,75 @@
 import { useState } from 'react'
 
-const SECTIONS = [
+const GROUPS = [
   {
-    id: 'intro',
-    icon: '⛏',
-    title: 'What is OreVista?',
-    content: (
-      <div>
+    items: [
+      { id: 'intro',    title: 'Welcome to OreVista' },
+      { id: 'workflow', title: 'Typical Workflow' },
+    ],
+  },
+  {
+    items: [
+      { id: 'viewer',    title: '3D Viewer Controls',      hint: 'rotate · pan · zoom · click' },
+      { id: 'cutoff',   title: 'Cutoff Grade Methods',    hint: 'WAG / NSV filter' },
+      { id: 'algorithm',title: 'Optimization Algorithm',  hint: 'DP + Rust/Rayon' },
+    ],
+  },
+  {
+    items: [
+      { id: 'params',  title: 'Economic Parameters',  hint: '$50/t mining · 92% rec.' },
+      { id: 'csv',     title: 'CSV Block Model Format' },
+      { id: 'compare', title: 'Compare Scenarios' },
+    ],
+  },
+  {
+    items: [
+      { id: 'tech', title: 'Technology Stack', hint: 'React · FastAPI · Rust' },
+    ],
+  },
+]
+
+const CONTENT = {
+  intro: {
+    title: 'Welcome to OreVista',
+    body: (
+      <>
         <p>OreVista is a <strong>3D stope shape optimizer</strong> for underground gold mining. Given a block model (a 3D grid of ore grades and densities), it finds the best rectangular stope positions that maximise gold recovery above a cutoff grade.</p>
-        <div className="help-callout">
-          <strong>Fixed stope geometry (Part 1 rules):</strong>
-          <table className="help-table">
-            <tbody>
-              <tr><td>Length (Easting / X)</td><td>20 m → 4 blocks</td></tr>
-              <tr><td>Thickness (Northing / Y)</td><td>5 m → 1 block</td></tr>
-              <tr><td>Height (Elevation / Z)</td><td>30 m → 6 blocks</td></tr>
-              <tr><td>Block size</td><td>5 × 5 × 5 m</td></tr>
-              <tr><td>Min cutoff grade</td><td>10 g/t Au (WAG)</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    ),
-  },
-  {
-    id: 'workflow',
-    icon: '▶',
-    title: 'Typical Workflow',
-    content: (
-      <div>
-        <ol className="help-steps">
-          <li>
-            <span className="step-num">1</span>
-            <div>
-              <strong>Load a block model</strong><br />
-              Click <kbd>↑ Upload CSV</kbd> in the top bar to upload your own CSV, or select a pre-loaded model from the server list. The default model loads automatically on startup.
-            </div>
-          </li>
-          <li>
-            <span className="step-num">2</span>
-            <div>
-              <strong>Set cutoff grade</strong><br />
-              Use the <kbd>WAG Mode</kbd> slider in the left sidebar. For Part 1 the mandatory minimum is <strong>10 g/t</strong>. The slider ranges 0.5–20 g/t.
-            </div>
-          </li>
-          <li>
-            <span className="step-num">3</span>
-            <div>
-              <strong>Adjust economic parameters</strong> (optional)<br />
-              Expand the Economic Parameters section. The live gold price is fetched automatically. Costs reflect 2026 industry benchmarks.
-            </div>
-          </li>
-          <li>
-            <span className="step-num">4</span>
-            <div>
-              <strong>Run Optimization</strong><br />
-              Click <kbd>▶ Run Optimization</kbd>. Results appear in under a second. The top bar shows stope count and Total NSV.
-            </div>
-          </li>
-          <li>
-            <span className="step-num">5</span>
-            <div>
-              <strong>Explore results</strong><br />
-              Switch between the 3D View, Report Table, Grade–Tonnage chart, and Compare Scenarios tabs. Click any stope in the 3D view to see its full details.
-            </div>
-          </li>
-          <li>
-            <span className="step-num">6</span>
-            <div>
-              <strong>Export</strong><br />
-              Use <kbd>↓ DXF</kbd> to export stope outlines for CAD/mine planning software, or <kbd>↓ CSV</kbd> for a full tabular report.
-            </div>
-          </li>
-        </ol>
-      </div>
-    ),
-  },
-  {
-    id: 'cutoff',
-    icon: '📊',
-    title: 'Cutoff Methods',
-    content: (
-      <div>
-        <h4>WAG Mode (default)</h4>
-        <p>Weighted Average Grade — the harmonic mean grade of all blocks in the stope, weighted by density:</p>
-        <pre className="help-code">WAG = Σ(density × grade) / Σ(density)</pre>
-        <p>A stope is included if its WAG ≥ cutoff. This is the official Part 1 method.</p>
-
-        <h4>NSV Filter</h4>
-        <p>Net Smelter Value filter removes stopes with negative economic value after all costs. Effective gold content is adjusted for dilution and mining recovery:</p>
-        <pre className="help-code">effective_oz = gold_oz × (1 − dilution) × mining_recovery
-NSV = effective_oz × gold_price × (1 − royalty%)
-    − (mining_cost + processing_cost + capex) × tonnes
-    − refining_cost × effective_oz</pre>
-        <p>When NSV filter is ON, the WAG cutoff is set to 0 (all positions evaluated) and only stopes with NSV &gt; 0 are kept.</p>
-
-        <div className="help-callout help-tip">
-          <strong>Tip:</strong> Use WAG mode for the hackathon submission. NSV filter is useful for sensitivity analysis and economic scenario planning.
-        </div>
-      </div>
-    ),
-  },
-  {
-    id: 'algorithm',
-    icon: '⚙',
-    title: 'Optimization Algorithm',
-    content: (
-      <div>
-        <h4>Four-stage pipeline</h4>
-        <div className="help-pipeline">
-          <div className="pipe-stage"><span className="pipe-label">Stage 0</span><span className="pipe-desc">CSV parse → 3D grid (Polars)</span></div>
-          <div className="pipe-arrow">↓</div>
-          <div className="pipe-stage"><span className="pipe-label">Stage 1</span><span className="pipe-desc">4×1×6 sliding window sums → WAG / gold / tonnes grids</span></div>
-          <div className="pipe-arrow">↓</div>
-          <div className="pipe-stage"><span className="pipe-label">Stage 2</span><span className="pipe-desc">Z-offset search — pick best of 6 level alignments</span></div>
-          <div className="pipe-arrow">↓</div>
-          <div className="pipe-stage"><span className="pipe-label">Stage 3</span><span className="pipe-desc">1D DP per (level × Y-strip) → optimal non-overlapping stopes</span></div>
-        </div>
-
-        <h4>Why 1D DP?</h4>
-        <p>Since stope thickness = 1 block in Y, stopes at different Y positions never overlap. Each Y-strip is independent. For each strip, the optimal non-overlapping selection along X is solved exactly with O(N) dynamic programming — globally optimal, not greedy.</p>
-
-        <h4>Parallelism</h4>
-        <p>The core computation runs in <strong>Rust via PyO3</strong> with <strong>Rayon</strong> parallel iterators — no GIL, true multi-core. ~1980 independent (level × strip) tasks run simultaneously on all available CPU cores.</p>
-        <table className="help-table">
-          <thead><tr><th>Approach</th><th>XL model (370K stopes)</th><th>Speedup</th></tr></thead>
+        <table className="help-table" style={{ marginTop: 12 }}>
           <tbody>
-            <tr><td>Serial Python</td><td>~18 s</td><td>1×</td></tr>
-            <tr><td>Python ThreadPool</td><td>~7.5 s</td><td>2.4×</td></tr>
-            <tr><td>Rust + Rayon</td><td>~88 ms</td><td><strong>~200×</strong></td></tr>
+            <tr><td>Length (X)</td><td>20 m → 4 blocks</td></tr>
+            <tr><td>Thickness (Y)</td><td>5 m → 1 block</td></tr>
+            <tr><td>Height (Z)</td><td>30 m → 6 blocks</td></tr>
+            <tr><td>Block size</td><td>5 × 5 × 5 m</td></tr>
+            <tr><td>Min cutoff grade</td><td>10 g/t Au (WAG)</td></tr>
           </tbody>
         </table>
-      </div>
+      </>
     ),
   },
-  {
-    id: 'viewer',
-    icon: '🧊',
+  workflow: {
+    title: 'Typical Workflow',
+    body: (
+      <ol className="help-steps">
+        {[
+          ['Load block model', 'Click ↑ Upload CSV in the top bar. Default model loads on startup.'],
+          ['Set cutoff grade', 'Use the WAG Mode slider. Hackathon minimum is 10 g/t.'],
+          ['Adjust economics', 'Expand Economic Parameters. Live gold price is auto-fetched.'],
+          ['Run optimization', 'Click ▶ Run Optimization. Results appear in under a second.'],
+          ['Explore results', 'Switch tabs: 3D View, Report Table, Grade–Tonnage, Compare.'],
+          ['Export', 'Use ↓ DXF for CAD software or ↓ CSV for tabular results.'],
+        ].map(([title, desc], i) => (
+          <li key={i}>
+            <span className="step-num">{i + 1}</span>
+            <div><strong>{title}</strong><br />{desc}</div>
+          </li>
+        ))}
+      </ol>
+    ),
+  },
+  viewer: {
     title: '3D Viewer Controls',
-    content: (
-      <div>
+    body: (
+      <>
         <table className="help-table">
           <thead><tr><th>Action</th><th>Control</th></tr></thead>
           <tbody>
@@ -147,159 +77,202 @@ NSV = effective_oz × gold_price × (1 − royalty%)
             <tr><td>Pan</td><td>Right-drag</td></tr>
             <tr><td>Zoom</td><td>Scroll wheel</td></tr>
             <tr><td>Select stope</td><td>Click</td></tr>
-            <tr><td>Deselect</td><td>Click empty space</td></tr>
+            <tr><td>Filter by area</td><td>✂ Snip → drag rectangle</td></tr>
+            <tr><td>Screenshot</td><td>Screenshot / ✂ Crop buttons</td></tr>
           </tbody>
         </table>
-
-        <h4>View modes</h4>
-        <ul>
-          <li><strong>Stopes</strong> — optimised stope outlines coloured by grade (green → red = low → high)</li>
-          <li><strong>Ore Body</strong> — raw block model grade heatmap (up to 200K blocks sampled)</li>
-          <li><strong>Both</strong> — stopes overlaid on ore body</li>
-        </ul>
-
-        <h4>Slice views</h4>
-        <p>Use the <kbd>Long Section</kbd> / <kbd>Plan View</kbd> / <kbd>Cross Section</kbd> buttons to snap the camera to standard mining orthographic views.</p>
-
-        <h4>Colour scale</h4>
-        <p>The grade legend on the right shows min–max g/t Au. The "Min grade" filter above the viewer dims blocks below the threshold to reduce visual clutter.</p>
-
-        <h4>Coordinate system</h4>
+        <h4 style={{ marginTop: 14 }}>Camera presets</h4>
+        <p><kbd>3D</kbd> · <kbd>Long Section</kbd> · <kbd>Plan View</kbd> · <kbd>Cross Section</kbd></p>
+        <h4 style={{ marginTop: 14 }}>Coordinate system</h4>
         <table className="help-table">
-          <thead><tr><th>Mining</th><th>3D Viewer</th><th>Colour</th></tr></thead>
+          <thead><tr><th>Mining</th><th>3D Viewer axis</th></tr></thead>
           <tbody>
-            <tr><td>Easting (X)</td><td>X →</td><td style={{color:'#f66'}}>Red</td></tr>
-            <tr><td>Northing (Y)</td><td>Z (horizontal)</td><td style={{color:'#88f'}}>Blue</td></tr>
-            <tr><td>Elevation / RL (Z)</td><td>Y ↑</td><td style={{color:'#6f6'}}>Green</td></tr>
+            <tr><td>Easting (X)</td><td>X →</td></tr>
+            <tr><td>Northing (Y)</td><td>Z (horizontal)</td></tr>
+            <tr><td>Elevation / RL (Z)</td><td>Y ↑</td></tr>
           </tbody>
         </table>
-      </div>
+      </>
     ),
   },
-  {
-    id: 'params',
-    icon: '💰',
-    title: 'Economic Parameters',
-    content: (
-      <div>
-        <table className="help-table">
-          <thead><tr><th>Parameter</th><th>Default</th><th>Typical range</th><th>Notes</th></tr></thead>
-          <tbody>
-            <tr><td>Gold Price</td><td>live spot</td><td>$4,000–$6,000/oz</td><td>Auto-fetched every 60s</td></tr>
-            <tr><td>Royalty</td><td>3%</td><td>1–5% NSR</td><td>Government/streaming royalty</td></tr>
-            <tr><td>Mining Cost</td><td>$50/t</td><td>$30–$80/t</td><td>Drill, blast, muck, haul</td></tr>
-            <tr><td>Processing Cost</td><td>$18/t</td><td>$12–$25/t</td><td>Crush, grind, CIL/CIP leach</td></tr>
-            <tr><td>Refining + Transport</td><td>$20/oz</td><td>$10–$35/oz</td><td>Smelting + doré transport</td></tr>
-            <tr><td>G&A Overhead</td><td>$5/t</td><td>$3–$9/t</td><td>General & administrative</td></tr>
-            <tr><td>Sustaining CapEx</td><td>$5/t</td><td>$3–$8/t</td><td>Development + equipment</td></tr>
-            <tr><td>Dilution Factor</td><td>15%</td><td>10–35%</td><td>Waste mixed at stope walls</td></tr>
-            <tr><td>Mining Recovery</td><td>90%</td><td>85–98%</td><td>Ore actually recovered</td></tr>
-          </tbody>
-        </table>
-        <div className="help-callout help-tip">
-          <strong>Implied breakeven grades</strong> are shown in the sidebar under "Implied Cutoff Grades (Lane's Theory)". These give the theoretical minimum grade for each cost definition.
+  cutoff: {
+    title: 'Cutoff Grade Methods',
+    body: (
+      <>
+        <h4>WAG Mode (default)</h4>
+        <p>Weighted Average Grade — weighted by density across all blocks in the stope:</p>
+        <pre className="help-code">WAG = Σ(density × grade) / Σ(density)</pre>
+        <p>A stope is included if WAG ≥ cutoff. This is the official Part 1 method.</p>
+        <h4 style={{ marginTop: 14 }}>NSV Filter</h4>
+        <p>Removes stopes with negative Net Smelter Value after all costs:</p>
+        <pre className="help-code">{`NSV = recovered_oz × gold_price × (1 − royalty%)
+    − (mining + processing + capex) × tonnes
+    − refining × recovered_oz`}</pre>
+        <div className="help-callout help-tip" style={{ marginTop: 10 }}>
+          <strong>Tip:</strong> Use WAG mode for the hackathon submission. NSV is for sensitivity analysis.
         </div>
-      </div>
+      </>
     ),
   },
-  {
-    id: 'csv',
-    icon: '📄',
-    title: 'CSV Format',
-    content: (
-      <div>
-        <p>The parser auto-detects origin, cell size, and grid dimensions from the file. Supported format:</p>
+  algorithm: {
+    title: 'Optimization Algorithm',
+    body: (
+      <>
+        <div className="help-pipeline">
+          {[
+            ['Stage 0', 'CSV parse → 3D grid (Polars)'],
+            ['Stage 1', '4×1×6 sliding window sums → WAG / gold / tonnes grids'],
+            ['Stage 2', 'Z-offset search — best of 6 level alignments'],
+            ['Stage 3', '1D DP per (level × Y-strip) → optimal non-overlapping stopes'],
+          ].map(([label, desc], i, arr) => (
+            <>
+              <div key={label} className="pipe-stage"><span className="pipe-label">{label}</span><span className="pipe-desc">{desc}</span></div>
+              {i < arr.length - 1 && <div className="pipe-arrow">↓</div>}
+            </>
+          ))}
+        </div>
+        <table className="help-table" style={{ marginTop: 14 }}>
+          <thead><tr><th>Approach</th><th>Time</th><th>Speedup</th></tr></thead>
+          <tbody>
+            <tr><td>Serial Python</td><td>~18 s</td><td>1×</td></tr>
+            <tr><td>Python ThreadPool</td><td>~7.5 s</td><td>2.4×</td></tr>
+            <tr><td>Rust + Rayon</td><td>~88 ms</td><td><strong>~200×</strong></td></tr>
+          </tbody>
+        </table>
+      </>
+    ),
+  },
+  params: {
+    title: 'Economic Parameters',
+    body: (
+      <table className="help-table">
+        <thead><tr><th>Parameter</th><th>Default</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>Gold Price</td><td>live spot</td><td>Auto-fetched every 60s</td></tr>
+          <tr><td>Royalty</td><td>3% NSR</td><td>Government/streaming royalty</td></tr>
+          <tr><td>Mining Cost</td><td>$50/t</td><td>Drill, blast, muck, haul</td></tr>
+          <tr><td>Processing Cost</td><td>$18/t</td><td>Crush, grind, CIL/CIP leach</td></tr>
+          <tr><td>Refining</td><td>$20/oz</td><td>Smelting + doré transport</td></tr>
+          <tr><td>G&A Overhead</td><td>$5/t</td><td>General & administrative</td></tr>
+          <tr><td>Sustaining CapEx</td><td>$5/t</td><td>Development + equipment</td></tr>
+          <tr><td>Dilution</td><td>15%</td><td>Waste mixed at stope walls</td></tr>
+          <tr><td>Mining Recovery</td><td>90%</td><td>Ore actually recovered</td></tr>
+        </tbody>
+      </table>
+    ),
+  },
+  csv: {
+    title: 'CSV Block Model Format',
+    body: (
+      <>
         <pre className="help-code">{`Model Origin,4500,3600,-600
 Cell Sizes,5,5,5
 Number of Cells,300,60,200
 IJK,XC,YC,ZC,XINC,YINC,ZINC,AU,DENSITY
 1,4502.5,3602.5,-597.5,5,5,5,8.234,2.71
-2,4502.5,3607.5,-597.5,5,5,5,3.112,2.69
-...`}</pre>
-        <ul>
+2,4502.5,3607.5,-597.5,5,5,5,3.112,2.69`}</pre>
+        <ul style={{ marginTop: 10 }}>
           <li><code>XC, YC, ZC</code> — block centroid coordinates (m)</li>
           <li><code>AU</code> — gold grade (g/t)</li>
-          <li><code>DENSITY</code> — bulk density (t/m³), typically 2.65–2.85</li>
-          <li>Header rows with <code>Model Origin</code>, <code>Cell Sizes</code>, <code>Number of Cells</code> are optional — the parser infers them from the data if absent</li>
+          <li><code>DENSITY</code> — bulk density (t/m³)</li>
+          <li>Header rows are optional — parser infers from data if absent</li>
         </ul>
-        <div className="help-callout">
-          <strong>Large files:</strong> Models over ~50 MB should be placed in the server's <code>data/</code> directory and loaded via the pre-load list (avoids browser upload timeout).
-        </div>
-      </div>
+      </>
     ),
   },
-  {
-    id: 'compare',
-    icon: '⚖',
+  compare: {
     title: 'Compare Scenarios',
-    content: (
-      <div>
-        <p>The <strong>Compare Scenarios</strong> tab runs the optimizer twice with independent parameters and shows a side-by-side metric table.</p>
-        <ul>
-          <li>Each scenario has its own cutoff grade and full set of economic parameters</li>
-          <li>Metrics compared: stope count, mining levels, head grade, contained Au, recovered Au, ore tonnes, waste tonnes, total NSV</li>
-          <li>Default scenarios: A = 10 g/t cutoff, B = 3 g/t cutoff — useful for sensitivity analysis</li>
+    body: (
+      <>
+        <p>Runs the optimizer twice with independent parameters and shows side-by-side metrics.</p>
+        <ul style={{ marginTop: 8 }}>
+          <li>Each scenario has its own cutoff grade and full economics</li>
+          <li>Δ column shows % difference B vs A</li>
+          <li>Default: A = 10 g/t (high grade), B = 3 g/t (bulk mining)</li>
         </ul>
-        <div className="help-callout help-tip">
-          <strong>Use case:</strong> Compare high-grade selective mining (high cutoff, fewer stopes, higher grade) vs bulk mining (low cutoff, more stopes, lower grade but higher total tonnes).
+        <div className="help-callout help-tip" style={{ marginTop: 10 }}>
+          <strong>Use case:</strong> High-grade selective mining vs bulk mining sensitivity.
         </div>
-      </div>
+      </>
     ),
   },
-  {
-    id: 'tech',
-    icon: '🦀',
+  tech: {
     title: 'Technology Stack',
-    content: (
-      <div>
-        <table className="help-table">
-          <thead><tr><th>Layer</th><th>Technology</th><th>Role</th></tr></thead>
-          <tbody>
-            <tr><td>Frontend</td><td>React 18 + Vite</td><td>UI, charts, controls</td></tr>
-            <tr><td>3D Rendering</td><td>React Three Fiber + Three.js</td><td>WebGL stope viewer</td></tr>
-            <tr><td>Backend API</td><td>Python 3.11 + FastAPI</td><td>REST endpoints</td></tr>
-            <tr><td>CSV parsing</td><td>Polars</td><td>Fast block model loading</td></tr>
-            <tr><td>Computation</td><td><strong>Rust (PyO3 / maturin)</strong></td><td>DP optimizer, sliding sums</td></tr>
-            <tr><td>Parallelism</td><td><strong>Rayon</strong></td><td>GIL-free multi-core threading</td></tr>
-            <tr><td>Fallback</td><td>NumPy + ThreadPoolExecutor</td><td>When Rust wheel unavailable</td></tr>
-          </tbody>
-        </table>
-        <p style={{marginTop:'0.8rem', color:'#aaa', fontSize:'0.85rem'}}>
-          See <strong>Performance</strong> tab for live CPU utilisation and per-stage timing. Full technical notes are in <code>docs/technical-notes.md</code> and <code>docs/improvement.md</code>.
-        </p>
-      </div>
+    body: (
+      <table className="help-table">
+        <thead><tr><th>Layer</th><th>Technology</th></tr></thead>
+        <tbody>
+          <tr><td>Frontend</td><td>React 18 + Vite + Three.js (R3F)</td></tr>
+          <tr><td>Backend API</td><td>Python 3.11 + FastAPI</td></tr>
+          <tr><td>CSV parsing</td><td>Polars</td></tr>
+          <tr><td>Computation</td><td><strong>Rust (PyO3 / maturin) + Rayon</strong></td></tr>
+          <tr><td>Fallback</td><td>NumPy + ThreadPoolExecutor</td></tr>
+        </tbody>
+      </table>
     ),
   },
-]
+}
 
-export default function HelpPanel() {
-  const [active, setActive] = useState('intro')
-  const section = SECTIONS.find(s => s.id === active)
+export default function HelpPanel({ initialSection = 'intro' }) {
+  const [active, setActive] = useState(initialSection)
+  const content = CONTENT[active]
 
   return (
-    <div className="help-panel">
-      <div className="help-sidebar">
-        <div className="help-sidebar-title">OreVista Help</div>
-        {SECTIONS.map(s => (
-          <button
-            key={s.id}
-            className={`help-nav-btn ${active === s.id ? 'active' : ''}`}
-            onClick={() => setActive(s.id)}
-          >
-            <span className="help-nav-icon">{s.icon}</span>
-            {s.title}
-          </button>
+    <div style={{ display: 'flex', height: '100%', fontFamily: 'Inter, sans-serif' }}>
+
+      {/* ── Left nav — VS Code style ── */}
+      <div style={{
+        width: 240, flexShrink: 0,
+        background: '#1e1e1e',
+        borderRight: '1px solid #2d2d2d',
+        overflowY: 'auto',
+        display: 'flex', flexDirection: 'column',
+        paddingTop: 4, paddingBottom: 4,
+      }}>
+        {GROUPS.map((group, gi) => (
+          <div key={gi}>
+            {gi > 0 && <div style={{ height: 1, background: '#2d2d2d', margin: '4px 0' }} />}
+            {group.items.map(({ id, title, hint }) => (
+              <button
+                key={id}
+                onClick={() => setActive(id)}
+                style={{
+                  display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
+                  width: '100%', padding: '7px 20px',
+                  background: active === id ? '#094771' : 'transparent',
+                  border: 'none', cursor: 'pointer', textAlign: 'left',
+                  borderLeft: `3px solid ${active === id ? '#007acc' : 'transparent'}`,
+                  transition: 'background 0.1s',
+                }}
+                onMouseEnter={e => { if (active !== id) e.currentTarget.style.background = '#2a2d2e' }}
+                onMouseLeave={e => { if (active !== id) e.currentTarget.style.background = 'transparent' }}
+              >
+                <span style={{ fontSize: '0.82rem', color: active === id ? '#ffffff' : '#cccccc', fontWeight: active === id ? 600 : 400 }}>
+                  {title}
+                </span>
+                {hint && (
+                  <span style={{ fontSize: '0.65rem', color: '#6b7280', marginTop: 1 }}>{hint}</span>
+                )}
+              </button>
+            ))}
+          </div>
         ))}
       </div>
-      <div className="help-content">
-        <h2 className="help-content-title">
-          <span style={{marginRight: '0.5rem'}}>{section.icon}</span>
-          {section.title}
+
+      {/* ── Right content ── */}
+      <div style={{
+        flex: 1, overflowY: 'auto',
+        background: '#252526',
+        padding: '24px 28px',
+      }}>
+        <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#e5e7eb', marginBottom: 16, fontFamily: 'Inter' }}>
+          {content.title}
         </h2>
         <div className="help-body">
-          {section.content}
+          {content.body}
         </div>
       </div>
+
     </div>
   )
 }
