@@ -34,7 +34,7 @@ if "%PY_ZIP%"=="" (
     exit /b 1
 )
 
-echo [1/3] Setting up Python runtime...
+echo [1/4] Setting up Python runtime...
 
 if exist "%PYTHON%" (
     echo Python already extracted.
@@ -65,7 +65,7 @@ if exist "%PIP%" (
 )
 
 echo.
-echo [2/3] Installing Python packages (offline)...
+echo [2/4] Installing Python packages (offline)...
 
 "%PYTHON%" -c "import fastapi" >nul 2>&1
 if errorlevel 1 (
@@ -82,7 +82,19 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/3] Checking frontend...
+echo [3/4] Installing Rust wheel (rust_core.pyd)...
+if exist "%PORTABLE%\rust_core.pyd" (
+    if not exist "%PYEMBED%\Lib\site-packages" mkdir "%PYEMBED%\Lib\site-packages"
+    copy /Y "%PORTABLE%\rust_core.pyd" "%PYEMBED%\Lib\site-packages\rust_core.pyd" >nul
+    echo rust_core.pyd installed — Rust acceleration enabled.
+) else (
+    echo WARNING: rust_core.pyd not found in _portable\
+    echo          Rust acceleration will not be available.
+    echo          The app will still work using Python fallback.
+)
+
+echo.
+echo [4/4] Checking frontend...
 
 if exist "%BACKEND%\frontend\dist\index.html" (
     echo Frontend is ready.

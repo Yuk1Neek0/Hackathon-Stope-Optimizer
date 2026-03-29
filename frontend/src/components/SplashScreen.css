@@ -1,0 +1,156 @@
+/* ============================================================
+   SplashScreen — pickaxe + rock loading animation
+   ============================================================ */
+
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: radial-gradient(ellipse at center, #1a1f35 0%, #0a0e1a 70%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  transition: opacity 0.8s ease;
+}
+
+.splash.fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- Scene container ---- */
+.pickaxe-wrap,
+.rock-wrap {
+  position: absolute;
+}
+
+.rock-wrap {
+  top:  calc(50% - 60px);
+  left: calc(50% - 120px);
+}
+
+.rock {
+  width: 110px;
+  height: 90px;
+  animation: rockShake 0.12s ease-in-out 1.6s 3;
+}
+
+.pickaxe-wrap {
+  position: absolute;
+  /* grip sits to the right, pickaxe head swings down-left onto rock */
+  top:  calc(50% - 70px);
+  left: calc(50% + 5px);
+}
+
+.pickaxe {
+  font-size: 72px;
+  line-height: 1;
+  display: block;
+  /* ⛏️ emoji: handle is bottom-right, head is top-left — pivot at bottom-right corner */
+  transform-origin: 90% 90%;
+  animation:
+    swingDown  0.38s cubic-bezier(0.4, 0, 0.2, 1) 0.3s  both,
+    swingBack  0.35s ease-out                      0.72s both,
+    swingDown2 0.38s cubic-bezier(0.4, 0, 0.2, 1) 1.2s  both,
+    swingBack2 0.35s ease-out                      1.62s both;
+  transform: rotate(-40deg);
+}
+
+/* raised = rotated counter-clockwise (-40°), swing clockwise to hit (+30°) */
+@keyframes swingDown  { from { transform: rotate(-40deg); } to { transform: rotate(30deg);  } }
+@keyframes swingBack  { from { transform: rotate(30deg);  } to { transform: rotate(-40deg); } }
+@keyframes swingDown2 { from { transform: rotate(-40deg); } to { transform: rotate(30deg);  } }
+@keyframes swingBack2 { from { transform: rotate(30deg);  } to { transform: rotate(-25deg); } }
+
+@keyframes rockShake {
+  0%   { transform: rotate(0deg);  }
+  25%  { transform: rotate(-3deg); }
+  75%  { transform: rotate(3deg);  }
+  100% { transform: rotate(0deg);  }
+}
+
+/* ---- Spark flash ---- */
+.spark-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  transform: translate(-50%, -60%);
+  background: radial-gradient(circle, #fbbf24 0%, #f59e0b 40%, transparent 70%);
+  opacity: 0;
+  animation: spark 0.18s ease-out 0.68s both,
+             spark 0.18s ease-out 1.58s both;
+}
+
+@keyframes spark {
+  0%   { opacity: 0;   transform: translate(-50%, -60%) scale(0.3); }
+  40%  { opacity: 0.9; transform: translate(-50%, -60%) scale(1.2); }
+  100% { opacity: 0;   transform: translate(-50%, -60%) scale(1.8); }
+}
+
+/* ---- Rock particles ---- */
+.particles {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.particle {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: #6b7280;
+  opacity: 0;
+}
+
+/* 8 particles burst in different directions on each hit */
+.p0 { animation: burst0 0.5s ease-out 0.68s both, burst0 0.5s ease-out 1.58s both; }
+.p1 { animation: burst1 0.5s ease-out 0.68s both, burst1 0.5s ease-out 1.58s both; }
+.p2 { animation: burst2 0.5s ease-out 0.68s both, burst2 0.5s ease-out 1.58s both; }
+.p3 { animation: burst3 0.5s ease-out 0.68s both, burst3 0.5s ease-out 1.58s both; }
+.p4 { animation: burst4 0.45s ease-out 0.70s both, burst4 0.45s ease-out 1.60s both; background: #f59e0b; }
+.p5 { animation: burst5 0.45s ease-out 0.70s both, burst5 0.45s ease-out 1.60s both; background: #fbbf24; }
+.p6 { animation: burst6 0.4s  ease-out 0.72s both, burst6 0.4s  ease-out 1.62s both; }
+.p7 { animation: burst7 0.4s  ease-out 0.72s both, burst7 0.4s  ease-out 1.62s both; background: #d97706; }
+
+@keyframes burst0 { 0%{opacity:0;transform:translate(0,0)} 20%{opacity:1} 100%{opacity:0;transform:translate(-35px,-40px) rotate(30deg)} }
+@keyframes burst1 { 0%{opacity:0;transform:translate(0,0)} 20%{opacity:1} 100%{opacity:0;transform:translate(30px,-45px)  rotate(-20deg)} }
+@keyframes burst2 { 0%{opacity:0;transform:translate(0,0)} 20%{opacity:1} 100%{opacity:0;transform:translate(-45px,-10px) rotate(60deg)} }
+@keyframes burst3 { 0%{opacity:0;transform:translate(0,0)} 20%{opacity:1} 100%{opacity:0;transform:translate(40px,-15px)  rotate(-45deg)} }
+@keyframes burst4 { 0%{opacity:0;transform:translate(0,0)} 20%{opacity:1} 100%{opacity:0;transform:translate(-20px,-55px) rotate(10deg)} }
+@keyframes burst5 { 0%{opacity:0;transform:translate(0,0)} 20%{opacity:1} 100%{opacity:0;transform:translate(15px,-50px)  rotate(-30deg)} }
+@keyframes burst6 { 0%{opacity:0;transform:translate(0,0)} 20%{opacity:1} 100%{opacity:0;transform:translate(-50px,-30px) rotate(80deg)} }
+@keyframes burst7 { 0%{opacity:0;transform:translate(0,0)} 20%{opacity:1} 100%{opacity:0;transform:translate(50px,-25px)  rotate(-60deg)} }
+
+/* ---- Title ---- */
+.splash-title {
+  position: absolute;
+  bottom: calc(50% - 130px);
+  font-size: 2.8rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  animation: titleRise 0.7s ease-out 0.1s both;
+}
+
+.splash-ore   { color: #f59e0b; }
+.splash-vista { color: #f3f4f6; }
+
+.splash-sub {
+  position: absolute;
+  bottom: calc(50% - 170px);
+  color: #9ca3af;
+  font-size: 0.95rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  animation: titleRise 0.7s ease-out 0.3s both;
+}
+
+@keyframes titleRise {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0);    }
+}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import SplashScreen      from './components/SplashScreen.jsx'
 import ParameterPanel    from './components/ParameterPanel.jsx'
 import StopViewer3D      from './components/StopViewer3D.jsx'
 import ReportTable       from './components/ReportTable.jsx'
@@ -25,6 +26,7 @@ const TABS = ['3D View', 'Report Table', 'Compare Scenarios', 'Grade–Tonnage',
 const GOLD_FALLBACK_USD = 3300  // fallback if API unreachable
 
 export default function App() {
+  const [splash,    setSplash]    = useState(true)
   const [tab,       setTab]       = useState(0)
   const [stopes,    setStopes]    = useState(null)
   const [summary,   setSummary]   = useState(null)
@@ -43,8 +45,9 @@ export default function App() {
   const [summaryWidth, setSummaryWidth] = useState(340)
   const summaryWidthRef = useRef(340)
   const isDraggingRef   = useRef(false)
-  const [dxfStatus, setDxfStatus] = useState(null)   // null | 'uploading' | 'done' | 'error'
-  const [refStopes, setRefStopes] = useState([])     // stopes from uploaded DXF
+  const [dxfStatus,      setDxfStatus]      = useState(null)
+  const [refStopes,      setRefStopes]      = useState([])
+  const [loadedDatasets, setLoadedDatasets] = useState([])  // [{filename, label}]
 
   // Poll /api/status until model is loaded
   useEffect(() => {
@@ -56,7 +59,12 @@ export default function App() {
         if (data.loaded) {
           setStatus('ready')
           setLoadTime(data.load_time_s)
-          if (data.filename) setFilename(data.filename)
+          if (data.filename) {
+            setFilename(data.filename)
+            setLoadedDatasets(prev =>
+              prev.find(d => d.filename === data.filename) ? prev : [...prev, { filename: data.filename }]
+            )
+          }
           clearInterval(timer)
         } else if (data.processing) {
           setStatus('processing')
@@ -75,29 +83,30 @@ export default function App() {
     return () => clearInterval(timer)
   }, [])
 
-  // After upload completes, re-poll until ready
-  const handleUploaded = (uploadResult) => {
-    setShowUpload(false)
+  // Switch active dataset (called by dropdown or after upload)
+  const switchDataset = (fname) => {
     setStatus('processing')
     setStopes(null)
     setSummary(null)
-    setFilename(uploadResult.filename)
-    // re-poll status
+    setFilename(fname)
     let attempts = 0
     const timer = setInterval(async () => {
       try {
         const res  = await fetch('/api/status')
         const data = await res.json()
-        if (data.loaded) {
-          setStatus('ready')
-          setLoadTime(data.load_time_s)
-          clearInterval(timer)
-        } else {
-          attempts++
-          if (attempts > 120) { setStatus('error'); clearInterval(timer) }
-        }
+        if (data.loaded) { setStatus('ready'); setLoadTime(data.load_time_s); clearInterval(timer) }
+        else { attempts++; if (attempts > 120) { setStatus('error'); clearInterval(timer) } }
       } catch { attempts++ }
     }, 500)
+  }
+
+  // After upload completes — keep window open, add to dataset list, auto-switch
+  const handleUploaded = (uploadResult) => {
+    const fname = uploadResult.filename
+    setLoadedDatasets(prev =>
+      prev.find(d => d.filename === fname) ? prev : [...prev, { filename: fname }]
+    )
+    switchDataset(fname)
   }
 
   // Fetch live gold spot price via backend proxy (avoids browser CORS)
@@ -170,6 +179,8 @@ export default function App() {
   }
 
   return (
+    <>
+    {splash && <SplashScreen onDone={() => setSplash(false)} />}
     <div className="app-shell">
       {/* Top bar */}
       <header className="topbar">
@@ -290,13 +301,31 @@ export default function App() {
           ↑ Upload DXF
         </button>
 
-        <span className={`status-pill ${status}`}>
-          {status === 'loading'    && '⏳ Loading model…'}
-          {status === 'processing' && '⏳ Processing…'}
-          {status === 'ready'      && `✓ ${filename ?? 'Model ready'}`}
-          {status === 'waiting'    && '↑ Upload CSV to begin'}
-          {status === 'error'      && '✗ Server error'}
-        </span>
+        {/* Dataset selector */}
+        {loadedDatasets.length > 0 ? (
+          <select
+            value={filename ?? ''}
+            onChange={e => { if (e.target.value) switchDataset(e.target.value) }}
+            style={{
+              background: 'var(--surface)', border: '1px solid var(--border)',
+              borderRadius: 'var(--radius)', color: 'var(--text)',
+              fontSize: '0.75rem', padding: '4px 8px', cursor: 'pointer',
+              maxWidth: 220, fontFamily: 'var(--mono)',
+            }}
+          >
+            {loadedDatasets.map(d => (
+              <option key={d.filename} value={d.filename}>{d.filename}</option>
+            ))}
+          </select>
+        ) : (
+          <span className={`status-pill ${status}`}>
+            {status === 'loading'    && '⏳ Loading model…'}
+            {status === 'processing' && '⏳ Processing…'}
+            {status === 'ready'      && `✓ ${filename ?? 'Model ready'}`}
+            {status === 'waiting'    && '↑ Upload CSV to begin'}
+            {status === 'error'      && '✗ Server error'}
+          </span>
+        )}
       </header>
 
       {/* Upload overlay */}
@@ -540,5 +569,6 @@ export default function App() {
         )}
       </div>
     </div>
+    </>
   )
 }
