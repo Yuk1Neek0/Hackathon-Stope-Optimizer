@@ -619,7 +619,7 @@ export default function App() {
                   </span>
                   {(summary.runtime_ms != null || loadTime != null) && (
                     <span className="runtime-badge">
-                      {summary.runtime_ms != null ? `⚡ ${summary.runtime_ms} ms` : `⚡ ${loadTime}s`}
+                      {summary.runtime_ms != null ? `${summary.runtime_ms} ms` : `${loadTime}s`}
                     </span>
                   )}
                 </div>
