@@ -242,6 +242,7 @@ export default function App() {
                   ],
                   [
                     { id: 'mining',    label: 'Mining Background' },
+                    { id: 'parallel',  label: 'Parallel Computing' },
                     { id: 'tech',      label: 'Technology Stack' },
                     { id: 'perf',      label: 'Performance Journey' },
                     { id: 'about',     label: 'About OreVista' },
