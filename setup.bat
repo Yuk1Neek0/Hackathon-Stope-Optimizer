@@ -29,17 +29,44 @@ echo [2/5] Setting up Python runtime...
 set "PY_ZIP="
 for %%F in ("%PORTABLE%\python-*-embed-amd64.zip") do set "PY_ZIP=%%F"
 if "%PY_ZIP%"=="" ( echo ERROR: Python zip not found in _portable. & pause & exit /b 1 )
+
+rem Extract expected version from zip filename (e.g. python-3.11.9-embed-amd64.zip -> 3.11.9)
+set "PY_ZIP_NAME=%PY_ZIP%"
+for %%F in ("%PY_ZIP%") do set "PY_ZIP_NAME=%%~nxF"
+set "EXPECTED_VER="
+for /f "tokens=2 delims=-" %%V in ("%PY_ZIP_NAME%") do set "EXPECTED_VER=%%V"
+
+rem Extract major.minor from expected version (e.g. 3.11.9 -> 3.11)
+set "EXPECTED_MM="
+for /f "tokens=1,2 delims=." %%A in ("%EXPECTED_VER%") do set "EXPECTED_MM=%%A.%%B"
+
 if exist "%PYTHON%" (
-    echo Python already extracted.
-) else (
-    echo Extracting Python...
-    powershell -NoProfile -Command "Expand-Archive -Path \"%PY_ZIP%\" -DestinationPath \"%PYEMBED%\" -Force"
-    if errorlevel 1 ( echo ERROR: Extract failed. & pause & exit /b 1 )
-    for %%F in ("%PYEMBED%\python*._pth") do (
-        powershell -NoProfile -Command "(Get-Content '%%F') -replace '#import site','import site' | Set-Content '%%F'"
+    rem Check if installed version matches expected
+    for /f "tokens=2" %%V in ('"%PYTHON%" --version 2^>^&1') do set "ACTUAL_VER=%%V"
+    set "ACTUAL_MM="
+    for /f "tokens=1,2 delims=." %%A in ("!ACTUAL_VER!") do set "ACTUAL_MM=%%A.%%B"
+
+    if not "!ACTUAL_MM!"=="!EXPECTED_MM!" (
+        echo WARNING: python-embed is Python !ACTUAL_VER! but _portable requires Python %EXPECTED_VER%.
+        echo Removing stale runtime and re-extracting...
+        rmdir /s /q "%PYEMBED%"
+        if exist "%PYEMBED%" ( echo ERROR: Could not remove python-embed. Close any apps using it and retry. & pause & exit /b 1 )
+        goto :extract_python
     )
-    echo Python ready.
+    echo Python !ACTUAL_VER! already extracted ^(matches required %EXPECTED_VER%^).
+    goto :after_extract
 )
+
+:extract_python
+echo Extracting Python %EXPECTED_VER%...
+powershell -NoProfile -Command "Expand-Archive -Path \"%PY_ZIP%\" -DestinationPath \"%PYEMBED%\" -Force"
+if errorlevel 1 ( echo ERROR: Extract failed. & pause & exit /b 1 )
+for %%F in ("%PYEMBED%\python*._pth") do (
+    powershell -NoProfile -Command "(Get-Content '%%F') -replace '#import site','import site' | Set-Content '%%F'"
+)
+echo Python ready.
+
+:after_extract
 if exist "%PIP%" (
     echo pip already installed.
 ) else (
