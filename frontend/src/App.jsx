@@ -85,11 +85,20 @@ export default function App() {
   }, [])
 
   // Switch active dataset (called by dropdown or after upload)
-  const switchDataset = (fname) => {
+  const switchDataset = async (fname) => {
     setStatus('processing')
     setStopes(null)
     setSummary(null)
     setFilename(fname)
+    try {
+      await fetch('/api/preload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: fname }),
+      })
+    } catch (e) {
+      console.warn('[switchDataset] preload request failed', e)
+    }
     let attempts = 0
     const timer = setInterval(async () => {
       try {

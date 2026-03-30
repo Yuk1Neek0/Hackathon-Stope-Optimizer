@@ -42,7 +42,8 @@ body {
   padding: 0 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  z-index: 10;
+  position: relative;
+  z-index: 10000;
 }
 
 .topbar-logo {
