@@ -617,21 +617,23 @@ export default function App() {
                   <span style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
                     Run Results
                   </span>
-                  {summary.runtime_ms != null && (
-                    <span className="runtime-badge">{summary.runtime_ms} ms</span>
+                  {(summary.runtime_ms != null || loadTime != null) && (
+                    <span className="runtime-badge">
+                      {summary.runtime_ms != null ? `⚡ ${summary.runtime_ms} ms` : `⚡ ${loadTime}s`}
+                    </span>
                   )}
                 </div>
                 <div className="metric-grid">
                   {[
-                    { label: 'Economic Stopes', value: summary.total_stopes?.toLocaleString(),                                    color: 'var(--text)' },
-                    { label: 'Mining Levels',   value: summary.mining_levels,                                                      color: 'var(--text)' },
-                    { label: 'Head Grade',       value: summary.avg_grade_gt?.toFixed(2) + ' g/t',                                 color: '#fbbf24' },
+                    { label: 'Economic Stopes', value: summary.total_stopes?.toLocaleString(),                                    color: '#e5e7eb' },
+                    { label: 'Mining Levels',   value: summary.mining_levels,                                                      color: '#e5e7eb' },
+                    { label: 'Head Grade',       value: summary.avg_grade_gt?.toFixed(2) + ' g/t',                                 color: '#10b981' },
                     { label: 'Dilution',         value: (summary.overall_dilution_pct ?? 0).toFixed(1) + '%',                      color: '#f59e0b' },
-                    { label: 'Contained Au',     value: (summary.total_gold_oz / 1000).toFixed(1) + ' koz',                       color: '#fbbf24' },
-                    { label: 'Total Gold',       value: (summary.total_gold_oz * 31.1035 / 1000).toFixed(0) + ' kg',              color: '#fbbf24' },
-                    { label: 'Recovered Au',     value: ((summary.total_recovered_oz ?? 0) / 1000).toFixed(1) + ' koz',           color: 'var(--accent)' },
-                    { label: 'Ore Mined',        value: (summary.total_ore_tonnes / 1e6).toFixed(2) + ' Mt',                      color: 'var(--text)' },
-                    { label: 'Avg NSR',          value: '$' + (summary.avg_nsr_per_t ?? 0).toFixed(0) + '/t',                     color: 'var(--accent)' },
+                    { label: 'Contained Au',     value: (summary.total_gold_oz / 1000).toFixed(1) + ' koz',                       color: '#f59e0b' },
+                    { label: 'Total Gold',       value: (summary.total_gold_oz * 31.1035 / 1000).toFixed(0) + ' kg',              color: '#f59e0b' },
+                    { label: 'Recovered Au',     value: ((summary.total_recovered_oz ?? 0) / 1000).toFixed(1) + ' koz',           color: '#10b981' },
+                    { label: 'Ore Mined',        value: (summary.total_ore_tonnes / 1e6).toFixed(2) + ' Mt',                      color: '#f59e0b' },
+                    { label: 'Avg NSR',          value: '$' + (summary.avg_nsr_per_t ?? 0).toFixed(0) + '/t',                     color: '#10b981' },
                   ].map(({ label, value, color }) => (
                     <div key={label} className="metric">
                       <div className="metric-label">{label}</div>

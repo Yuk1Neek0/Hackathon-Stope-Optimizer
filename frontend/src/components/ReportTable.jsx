@@ -20,9 +20,13 @@ const COLUMNS = [
   { key: 'nsv_usd',       label: 'Total NSR ($)',      group: 'econ',  fmt: v => v != null ? '$' + (v / 1e6).toFixed(3) + 'M' : '—',            align: 'right' },
 ]
 
+const C1 = '#f59e0b'  // amber  — quantities / mass
+const C2 = '#10b981'  // teal   — grades / values / money
+const C3 = '#e5e7eb'  // light  — neutral / count
+
 const GROUP_COLORS = {
-  id: '#6b7280', coord: '#60a5fa', geom: '#8b5cf6',
-  mass: '#f59e0b', grade: '#10b981', metal: '#fbbf24', econ: '#4ade80',
+  id: C3, coord: C3, geom: C3,
+  mass: C1, grade: C2, metal: C2, econ: C2,
 }
 
 const GROUP_LABELS = { coord: 'Coords', geom: 'Geometry', mass: 'Tonnage', grade: 'Grade', metal: 'Metal', econ: 'NSR' }
@@ -103,14 +107,14 @@ export default function ReportTable({ stopes, summary, onDownloadCsv }) {
           display: 'flex', gap: 10, padding: '14px 20px', flexShrink: 0,
           borderBottom: '1px solid #1f2937', overflowX: 'auto',
         }}>
-          <KpiCard label="Stopes"       value={stopes.length.toLocaleString()}                        color="#e5e7eb" />
-          <KpiCard label="Ore Tonnes"   value={(summary.total_ore_tonnes / 1e6).toFixed(2)} unit="Mt" color="#f59e0b" />
-          <KpiCard label="Head Grade"   value={summary.avg_grade_gt.toFixed(2)}             unit="g/t" color="#10b981" />
-          <KpiCard label="Contained Au" value={(totalContained / 1000).toFixed(1)}          unit="koz" color="#fbbf24" />
-          <KpiCard label="Recovered Au" value={(totalRecovered / 1000).toFixed(1)}          unit="koz" color="#4ade80" />
-          <KpiCard label="Total NSR"    value={'$' + (summary.total_nsv_usd / 1e6).toFixed(1)} unit="M" color="#4ade80" />
-          <KpiCard label="Dilution"     value={(summary.overall_dilution_pct ?? 0).toFixed(1)} unit="%" color="#f59e0b" />
-          <KpiCard label="Avg NSR"      value={'$' + (summary.avg_nsr_per_t ?? 0).toFixed(0)} unit="/t" color="#4ade80" />
+          <KpiCard label="Stopes"       value={stopes.length.toLocaleString()}                           color={C3} />
+          <KpiCard label="Ore Tonnes"   value={(summary.total_ore_tonnes / 1e6).toFixed(2)} unit="Mt"  color={C1} />
+          <KpiCard label="Head Grade"   value={summary.avg_grade_gt.toFixed(2)}             unit="g/t" color={C2} />
+          <KpiCard label="Contained Au" value={(totalContained / 1000).toFixed(1)}          unit="koz" color={C1} />
+          <KpiCard label="Recovered Au" value={(totalRecovered / 1000).toFixed(1)}          unit="koz" color={C2} />
+          <KpiCard label="Total NSR"    value={'$' + (summary.total_nsv_usd / 1e6).toFixed(1)} unit="M" color={C2} />
+          <KpiCard label="Dilution"     value={(summary.overall_dilution_pct ?? 0).toFixed(1)} unit="%" color={C1} />
+          <KpiCard label="Avg NSR"      value={'$' + (summary.avg_nsr_per_t ?? 0).toFixed(0)} unit="/t" color={C2} />
         </div>
       )}
 
