@@ -683,6 +683,14 @@ result = rust_core.optimize_all_rs(grid, cutoff, economics)`}</pre>
           <li>Multi-element economics (polymetallic deposits)</li>
           <li>Underground infrastructure routing (drives, ramps, ventilation)</li>
         </ul>
+
+        <h4 style={S}>Technical Support</h4>
+        <p>For technical questions about OreVista, contact:</p>
+        <p style={{ marginTop: 6 }}>
+          <a href="mailto:sikai.han@cambriancollege.ca" style={{ color: '#10b981', fontFamily: 'var(--mono)', fontSize: '0.85rem' }}>
+            sikai.han@cambriancollege.ca
+          </a>
+        </p>
       </>
     ),
   },
