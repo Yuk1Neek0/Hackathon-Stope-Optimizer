@@ -214,10 +214,10 @@ export default function App() {
           {showHelpMenu && (
             <>
               {/* Click-outside overlay */}
-              <div style={{ position: 'fixed', inset: 0, zIndex: 999 }} onClick={() => setShowHelpMenu(false)} />
+              <div style={{ position: 'fixed', inset: 0, zIndex: 9998 }} onClick={() => setShowHelpMenu(false)} />
               {/* Dropdown */}
               <div style={{
-                position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 1000,
+                position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 9999,
                 background: '#1e1e1e', border: '1px solid #3d3d3d',
                 borderRadius: 4, minWidth: 260,
                 boxShadow: '0 4px 20px rgba(0,0,0,0.6)',
@@ -233,6 +233,7 @@ export default function App() {
                     { id: 'viewer',    label: '3D Viewer Controls' },
                     { id: 'cutoff',    label: 'Cutoff Grade Methods' },
                     { id: 'algorithm', label: 'Optimization Algorithm' },
+                    { id: 'results',   label: 'Reading the Results' },
                   ],
                   [
                     { id: 'params',    label: 'Economic Parameters' },
@@ -240,7 +241,10 @@ export default function App() {
                     { id: 'compare',   label: 'Compare Scenarios' },
                   ],
                   [
+                    { id: 'mining',    label: 'Mining Background' },
                     { id: 'tech',      label: 'Technology Stack' },
+                    { id: 'perf',      label: 'Performance Journey' },
+                    { id: 'about',     label: 'About OreVista' },
                   ],
                 ].map((group, gi) => (
                   <div key={gi}>
@@ -260,18 +264,6 @@ export default function App() {
                     ))}
                   </div>
                 ))}
-                <div style={{ height: 1, background: '#2d2d2d', margin: '4px 0' }} />
-                <button
-                  onClick={() => { setShowAbout(true); setShowHelpMenu(false) }}
-                  onMouseEnter={e => e.currentTarget.style.background = '#094771'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-                  style={{
-                    display: 'block', width: '100%', textAlign: 'left',
-                    padding: '6px 20px', background: 'transparent', border: 'none',
-                    color: '#cccccc', fontSize: '0.82rem', cursor: 'pointer',
-                    fontFamily: 'Inter, sans-serif',
-                  }}
-                >About OreVista</button>
               </div>
             </>
           )}
