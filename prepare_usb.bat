@@ -17,13 +17,13 @@ set "MATURIN="
 if exist "C:\Users\%USERNAME%\AppData\Local\Programs\Python\Python311\Scripts\maturin.exe" set "MATURIN=C:\Users\%USERNAME%\AppData\Local\Programs\Python\Python311\Scripts\maturin.exe"
 if not defined MATURIN if exist "C:\Users\%USERNAME%\.cargo\bin\maturin.exe" set "MATURIN=C:\Users\%USERNAME%\.cargo\bin\maturin.exe"
 if not defined MATURIN for /f "delims=" %%M in ('where maturin 2^>nul') do set "MATURIN=%%M"
-set "PY_VERSION=3.12.9"
+set "PY_VERSION=3.11.9"
 set "PY_ZIP=python-%PY_VERSION%-embed-amd64.zip"
 set "PY_EXE=python-%PY_VERSION%-amd64.exe"
 set "PY_URL=https://www.python.org/ftp/python/%PY_VERSION%/%PY_ZIP%"
 set "PY_FULL_URL=https://www.python.org/ftp/python/%PY_VERSION%/%PY_EXE%"
 set "GETPIP_URL=https://bootstrap.pypa.io/get-pip.py"
-set "PY312_DIR=%PORTABLE%\python312-full"
+set "PY311_DIR=%PORTABLE%\python311-full"
 set "PYD_DEST=%PORTABLE%\rust_core.pyd"
 
 if not exist "%PORTABLE%" mkdir "%PORTABLE%"
@@ -58,42 +58,40 @@ if exist "%PYD_DEST%" (
     echo rust_core.pyd already built, skipping.
     goto step4
 )
-set "PY312="
-if exist "C:\Users\%USERNAME%\AppData\Local\Programs\Python\Python312\python.exe" set "PY312=C:\Users\%USERNAME%\AppData\Local\Programs\Python\Python312\python.exe"
-if not defined PY312 if exist "C:\Python312\python.exe" set "PY312=C:\Python312\python.exe"
-if not defined PY312 if exist "%PY312_DIR%\python.exe" set "PY312=%PY312_DIR%\python.exe"
-if not defined PY312 (
-    echo Python 3.12 not found. Downloading installer...
+set "PY311="
+if exist "C:\Users\%USERNAME%\AppData\Local\Programs\Python\Python311\python.exe" set "PY311=C:\Users\%USERNAME%\AppData\Local\Programs\Python\Python311\python.exe"
+if not defined PY311 if exist "C:\Python311\python.exe" set "PY311=C:\Python311\python.exe"
+if not defined PY311 if exist "%PY311_DIR%\python.exe" set "PY311=%PY311_DIR%\python.exe"
+if not defined PY311 (
+    echo Python 3.11 not found. Downloading installer...
     if not exist "%PORTABLE%\%PY_EXE%" (
         powershell -NoProfile -Command "Invoke-WebRequest -Uri \"%PY_FULL_URL%\" -OutFile \"%PORTABLE%\%PY_EXE%\" -UseBasicParsing"
         if errorlevel 1 ( echo ERROR: Download failed. & pause & exit /b 1 )
     )
-    "%PORTABLE%\%PY_EXE%" /quiet InstallAllUsers=0 TargetDir="%PY312_DIR%" Include_pip=1 Include_lib=1 Include_dev=1
-    if errorlevel 1 ( echo ERROR: Python 3.12 install failed. & pause & exit /b 1 )
-    set "PY312=%PY312_DIR%\python.exe"
-    echo Python 3.12 installed.
+    "%PORTABLE%\%PY_EXE%" /quiet InstallAllUsers=0 TargetDir="%PY311_DIR%" Include_pip=1 Include_lib=1 Include_dev=1
+    if errorlevel 1 ( echo ERROR: Python 3.11 install failed. & pause & exit /b 1 )
+    set "PY311=%PY311_DIR%\python.exe"
+    echo Python 3.11 installed.
 ) else (
-    echo Found Python 3.12: %PY312%
+    echo Found Python 3.11: %PY311%
 )
 pushd "%RUST_CORE%"
-"%MATURIN%" build --release --interpreter "%PY312%"
+"%MATURIN%" build --release --interpreter "%PY311%"
 if errorlevel 1 ( echo ERROR: maturin build failed. & popd & pause & exit /b 1 )
 popd
-set "BUILT_WHL="
-for %%F in ("%RUST_CORE%\target\wheels\rust_core-*.whl") do set "BUILT_WHL=%%F"
-if not defined BUILT_WHL ( echo ERROR: wheel not found. & pause & exit /b 1 )
-if exist "%PORTABLE%\whl_extract" rmdir /s /q "%PORTABLE%\whl_extract"
-powershell -NoProfile -Command "Expand-Archive -Path \"%BUILT_WHL%\" -DestinationPath \"%PORTABLE%\whl_extract\" -Force"
-for /r "%PORTABLE%\whl_extract" %%F in (*.pyd) do copy /Y "%%F" "%PYD_DEST%" >nul
-rmdir /s /q "%PORTABLE%\whl_extract"
-if not exist "%PYD_DEST%" ( echo ERROR: Could not extract .pyd. & pause & exit /b 1 )
+echo Extracting .pyd from wheel...
+python "%~dp0extract_pyd_helper.py" "%RUST_CORE%\target\wheels" "%PYD_DEST%"
+if errorlevel 1 ( echo ERROR: Could not extract .pyd. & pause & exit /b 1 )
 echo rust_core.pyd bundled.
+echo Copying Visual C++ runtime DLLs...
+for %%D in ("%PY311%\..\vcruntime*.dll") do copy /Y "%%D" "%PORTABLE%\%%~nxD" >nul
+echo Runtime DLLs bundled.
 
 :step4
 echo.
 echo [4/6] Downloading Python package wheels...
 pip download pip setuptools wheel -d "%WHEELS%" --quiet
-pip download -r "%BACKEND%\requirements.txt" -d "%WHEELS%" --platform win_amd64 --python-version 3.12 --only-binary=:all: --quiet
+pip download -r "%BACKEND%\requirements.txt" -d "%WHEELS%" --platform win_amd64 --python-version 3.11 --only-binary=:all: --quiet
 if errorlevel 1 (
     echo Retrying without platform restriction...
     pip download -r "%BACKEND%\requirements.txt" -d "%WHEELS%" --quiet

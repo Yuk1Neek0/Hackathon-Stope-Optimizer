@@ -244,6 +244,7 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
   const [shotMode,       setShotMode]       = useState(false)  // screenshot area select
   const [shotDrag,       setShotDrag]       = useState(null)
   const [shotRect,       setShotRect]       = useState(null)
+  const [previewImg,     setPreviewImg]     = useState(null)   // data URL for preview modal
   const ctrlRef      = useRef()
   const containerRef = useRef()
   const cameraRef    = useRef()
@@ -377,10 +378,7 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
           const crop = document.createElement('canvas')
           crop.width = w * dpr; crop.height = h * dpr
           crop.getContext('2d').drawImage(canvas, xMin * dpr, yMin * dpr, w * dpr, h * dpr, 0, 0, crop.width, crop.height)
-          const link = document.createElement('a')
-          link.download = 'stope-view.png'
-          link.href = crop.toDataURL('image/png')
-          link.click()
+          setPreviewImg(crop.toDataURL('image/png'))
         }
       }
       setShotDrag(null); setShotRect(null); setShotMode(false)
@@ -422,9 +420,9 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
           className="view-btn"
           title={showBlocks ? 'Hide ore body block model' : 'Show ore body block model (coloured by grade)'}
           onClick={() => setShowBlocks(v => !v)} style={{
-          background: showBlocks ? '#60a5fa22' : 'transparent',
-          border: `1px solid ${showBlocks ? '#60a5fa' : '#374151'}`,
-          borderRadius: 5, color: showBlocks ? '#60a5fa' : '#6b7280',
+          background: showBlocks ? '#f59e0b22' : 'transparent',
+          border: `1px solid ${showBlocks ? '#f59e0b' : '#374151'}`,
+          borderRadius: 5, color: showBlocks ? '#f59e0b' : '#6b7280',
           fontSize: '0.7rem', fontWeight: showBlocks ? 700 : 400,
           padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter',
         }}>Ore Body</button>
@@ -457,9 +455,9 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
               if (snipFilter) { setSnipFilter(null); setSnipMode(false) }
               else setSnipMode(v => !v)
             }} style={{
-              background: (snipMode || snipFilter) ? '#8b5cf622' : 'transparent',
-              border: `1px solid ${(snipMode || snipFilter) ? '#8b5cf6' : '#374151'}`,
-              borderRadius: 5, color: (snipMode || snipFilter) ? '#8b5cf6' : '#6b7280',
+              background: (snipMode || snipFilter) ? '#f59e0b22' : 'transparent',
+              border: `1px solid ${(snipMode || snipFilter) ? '#f59e0b' : '#374151'}`,
+              borderRadius: 5, color: (snipMode || snipFilter) ? '#f59e0b' : '#6b7280',
               fontSize: '0.7rem', fontWeight: (snipMode || snipFilter) ? 700 : 400,
               padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter',
             }}>
@@ -504,12 +502,16 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
       {/* Snip instruction hint */}
       {snipMode && (
         <div style={{
-          position: 'absolute', top: 44, left: 8, zIndex: 20,
-          background: '#1a0d2e', border: '1px solid #8b5cf6',
-          borderRadius: 6, padding: '6px 12px',
-          fontSize: '0.65rem', color: '#a78bfa', pointerEvents: 'none',
+          position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 20,
+          background: '#f59e0b', border: '2px solid #fbbf24',
+          borderRadius: 8, padding: '8px 20px',
+          fontSize: '0.78rem', fontWeight: 700, color: '#000',
+          pointerEvents: 'none', fontFamily: 'Inter',
+          boxShadow: '0 0 24px #f59e0b88',
+          letterSpacing: '0.02em',
+          animation: 'snipPulse 1.2s ease-in-out infinite',
         }}>
-          Click and drag to select an area — release to filter
+          ✂ Click and drag to select an area — release to filter
         </div>
       )}
 
@@ -521,11 +523,27 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
           top:  Math.min(snipRect.y1, snipRect.y2),
           width:  Math.abs(snipRect.x2 - snipRect.x1),
           height: Math.abs(snipRect.y2 - snipRect.y1),
-          border: '2px dashed #8b5cf6',
-          background: '#8b5cf611',
+          border: '2px dashed #f59e0b',
+          background: '#f59e0b11',
           pointerEvents: 'none',
           zIndex: 20,
         }} />
+      )}
+
+      {/* Shot mode hint */}
+      {shotMode && (
+        <div style={{
+          position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 20,
+          background: '#f59e0b', border: '2px solid #fbbf24',
+          borderRadius: 8, padding: '8px 20px',
+          fontSize: '0.78rem', fontWeight: 700, color: '#000',
+          pointerEvents: 'none', fontFamily: 'Inter',
+          boxShadow: '0 0 24px #f59e0b88',
+          letterSpacing: '0.02em',
+          animation: 'snipPulse 1.2s ease-in-out infinite',
+        }}>
+          📷 Drag to select crop area — release to preview
+        </div>
       )}
 
       {/* Screenshot selection rect overlay */}
@@ -536,8 +554,8 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
           top:  Math.min(shotRect.y1, shotRect.y2),
           width:  Math.abs(shotRect.x2 - shotRect.x1),
           height: Math.abs(shotRect.y2 - shotRect.y1),
-          border: '2px dashed #22d3ee',
-          background: '#22d3ee11',
+          border: '2px dashed #f59e0b',
+          background: '#f59e0b11',
           pointerEvents: 'none',
           zIndex: 20,
         }} />
@@ -583,10 +601,7 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
           onClick={() => {
             const canvas = containerRef.current?.querySelector('canvas')
             if (!canvas) return
-            const link = document.createElement('a')
-            link.download = 'stope-view.png'
-            link.href = canvas.toDataURL('image/png')
-            link.click()
+            setPreviewImg(canvas.toDataURL('image/png'))
           }}
           className="view-btn"
           title="Save full 3D view as PNG"
@@ -603,9 +618,9 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
           className="view-btn"
           title={shotMode ? 'Cancel area screenshot' : 'Drag to screenshot a specific area'}
           style={{
-            background: shotMode ? '#22d3ee22' : '#111827cc',
-            border: `1px solid ${shotMode ? '#22d3ee' : '#1f2937'}`,
-            borderRadius: 6, color: shotMode ? '#22d3ee' : '#9ca3af',
+            background: shotMode ? '#f59e0b22' : '#111827cc',
+            border: `1px solid ${shotMode ? '#f59e0b' : '#1f2937'}`,
+            borderRadius: 6, color: shotMode ? '#f59e0b' : '#9ca3af',
             fontSize: '0.68rem', padding: '4px 8px', cursor: 'pointer',
             fontFamily: 'Inter', backdropFilter: 'blur(4px)',
           }}
@@ -759,6 +774,60 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
           allStopes={stopes}
           onClose={() => setSelected(null)}
         />,
+        document.body
+      )}
+
+      {/* Screenshot preview modal */}
+      {previewImg && createPortal(
+        <div
+          onClick={() => setPreviewImg(null)}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 9000,
+            background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16,
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              background: '#111827', border: '1px solid #1f2937', borderRadius: 10,
+              padding: 20, display: 'flex', flexDirection: 'column', gap: 14,
+              maxWidth: '90vw', maxHeight: '90vh',
+            }}
+          >
+            <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#f3f4f6', fontFamily: 'Inter' }}>
+              Screenshot Preview
+            </div>
+            <img
+              src={previewImg}
+              alt="preview"
+              style={{ maxWidth: '80vw', maxHeight: '70vh', borderRadius: 6, border: '1px solid #1f2937', objectFit: 'contain' }}
+            />
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button
+                onClick={() => setPreviewImg(null)}
+                style={{
+                  background: 'transparent', border: '1px solid #374151', borderRadius: 6,
+                  color: '#9ca3af', padding: '6px 18px', cursor: 'pointer', fontSize: '0.75rem', fontFamily: 'Inter',
+                }}
+              >Cancel</button>
+              <button
+                onClick={() => {
+                  const link = document.createElement('a')
+                  link.download = 'stope-view.png'
+                  link.href = previewImg
+                  link.click()
+                  setPreviewImg(null)
+                }}
+                style={{
+                  background: '#f59e0b', border: 'none', borderRadius: 6,
+                  color: '#000', padding: '6px 18px', cursor: 'pointer', fontSize: '0.75rem',
+                  fontWeight: 700, fontFamily: 'Inter',
+                }}
+              >Download</button>
+            </div>
+          </div>
+        </div>,
         document.body
       )}
     </div>

@@ -319,8 +319,12 @@ export default function ParameterPanel({ onRun, loading, summary, loadTime, gold
                 borderRadius: '0 0 8px 8px', borderTop: 'none',
                 padding: '12px 12px 10px', marginTop: -3,
               }}>
-                <div style={{ fontSize: '0.65rem', color: '#92400e', marginBottom: 8 }}>
-                  Include stopes whose weighted avg grade ≥ cutoff
+                <div style={{
+                  fontSize: '0.72rem', color: '#e5e7eb', marginBottom: 8,
+                  fontFamily: 'Inter', lineHeight: 1.5,
+                }}>
+                  Include stopes where{' '}
+                  <span style={{ color: '#fbbf24', fontWeight: 700 }}>weighted avg grade ≥ cutoff</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                   <input

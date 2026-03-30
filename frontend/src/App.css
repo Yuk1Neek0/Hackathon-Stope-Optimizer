@@ -31,7 +31,7 @@ body {
 
 .app-shell {
   display: grid;
-  grid-template-rows: 56px 1fr;
+  grid-template-rows: 56px 1fr auto;
   height: 100vh;
 }
 
@@ -698,4 +698,9 @@ tbody td:first-child { text-align: left; color: var(--primary); }
 @keyframes progressPulse {
   0%, 100% { opacity: 1; }
   50%       { opacity: 0.6; }
+}
+
+@keyframes snipPulse {
+  0%, 100% { box-shadow: 0 0 18px #f59e0b88; }
+  50%       { box-shadow: 0 0 36px #f59e0bcc; }
 }

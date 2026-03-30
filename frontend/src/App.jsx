@@ -40,6 +40,7 @@ export default function App() {
   const [showHelp,     setShowHelp]     = useState(false)
   const [showHelpMenu, setShowHelpMenu] = useState(false)
   const [helpSection,  setHelpSection]  = useState('intro')
+  const [showAbout,    setShowAbout]    = useState(false)
   const [sidebarOpen,  setSidebarOpen]  = useState(true)
   const [summaryOpen,  setSummaryOpen]  = useState(true)
   const [summaryWidth, setSummaryWidth] = useState(340)
@@ -259,6 +260,18 @@ export default function App() {
                     ))}
                   </div>
                 ))}
+                <div style={{ height: 1, background: '#2d2d2d', margin: '4px 0' }} />
+                <button
+                  onClick={() => { setShowAbout(true); setShowHelpMenu(false) }}
+                  onMouseEnter={e => e.currentTarget.style.background = '#094771'}
+                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                  style={{
+                    display: 'block', width: '100%', textAlign: 'left',
+                    padding: '6px 20px', background: 'transparent', border: 'none',
+                    color: '#cccccc', fontSize: '0.82rem', cursor: 'pointer',
+                    fontFamily: 'Inter, sans-serif',
+                  }}
+                >About OreVista</button>
               </div>
             </>
           )}
@@ -422,6 +435,92 @@ export default function App() {
         </div>
       )}
 
+      {/* About modal */}
+      {showAbout && (
+        <div
+          onClick={() => setShowAbout(false)}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 2000,
+            background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              background: '#1e1e1e', border: '1px solid #3d3d3d', borderRadius: 8,
+              width: 360, boxShadow: '0 8px 40px rgba(0,0,0,0.7)',
+              fontFamily: 'Inter, sans-serif', overflow: 'hidden',
+            }}
+          >
+            {/* Title bar */}
+            <div style={{
+              background: '#2d2d2d', padding: '10px 16px',
+              fontSize: '0.82rem', fontWeight: 600, color: '#cccccc',
+              borderBottom: '1px solid #3d3d3d',
+            }}>OreVista</div>
+
+            {/* Content */}
+            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* Logo + name */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <Logo />
+                <div>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#f3f4f6' }}>OreVista</div>
+                  <div style={{ fontSize: '0.72rem', color: '#9ca3af' }}>Stope Shape Optimizer</div>
+                </div>
+              </div>
+
+              {/* Info rows */}
+              <div style={{ fontSize: '0.78rem', color: '#cccccc', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {[
+                  ['Version',   '1.0.0'],
+                  ['Platform',  'Windows x64'],
+                  ['Backend',   'FastAPI + Python 3.11'],
+                  ['Compute',   'Rust (PyO3) + NumPy'],
+                  ['Renderer',  'React Three Fiber / Three.js'],
+                ].map(([k, v]) => (
+                  <div key={k} style={{ display: 'flex', gap: 8 }}>
+                    <span style={{ color: '#6b7280', minWidth: 80 }}>{k}</span>
+                    <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.75rem' }}>{v}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ fontSize: '0.72rem', color: '#6b7280' }}>
+                © 2026 OreVista. All rights reserved.
+              </div>
+            </div>
+
+            {/* Footer buttons */}
+            <div style={{
+              padding: '10px 16px', borderTop: '1px solid #3d3d3d',
+              display: 'flex', justifyContent: 'flex-end', gap: 8,
+            }}>
+              <button
+                onClick={() => {
+                  const text = ['OreVista', 'Version: 1.0.0', 'Platform: Windows x64', 'Backend: FastAPI + Python 3.11', 'Compute: Rust (PyO3) + NumPy', 'Renderer: React Three Fiber / Three.js', '© 2026 OreVista'].join('\n')
+                  navigator.clipboard?.writeText(text)
+                }}
+                style={{
+                  background: 'transparent', border: '1px solid #3d3d3d', borderRadius: 4,
+                  color: '#cccccc', padding: '4px 16px', cursor: 'pointer', fontSize: '0.78rem',
+                  fontFamily: 'Inter',
+                }}
+              >Copy</button>
+              <button
+                onClick={() => setShowAbout(false)}
+                style={{
+                  background: '#0e639c', border: '1px solid #1177bb', borderRadius: 4,
+                  color: '#fff', padding: '4px 16px', cursor: 'pointer', fontSize: '0.78rem',
+                  fontFamily: 'Inter',
+                }}
+              >OK</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main layout */}
       <div className="main-content">
         {/* Left sidebar — parameter panel */}
@@ -568,6 +667,13 @@ export default function App() {
           </div>
         )}
       </div>
+      <footer style={{
+        textAlign: 'center', padding: '6px 0', fontSize: '0.65rem',
+        color: 'var(--text-muted)', borderTop: '1px solid var(--border)',
+        background: 'var(--surface)',
+      }}>
+        © 2026 OreVista. All rights reserved.
+      </footer>
     </div>
     </>
   )
