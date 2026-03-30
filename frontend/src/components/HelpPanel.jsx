@@ -82,7 +82,7 @@ const CONTENT = {
         <p style={{ marginBottom: 12, color: '#9ca3af' }}>From loading data to exporting results — here is the full step-by-step flow:</p>
         <ol className="help-steps">
           {[
-            ['Load block model', 'The hackathon dataset loads automatically on startup. You can also click ↑ Upload CSV in the top bar to load a different block model CSV file.'],
+            ['Load block model', 'The hackathon dataset loads automatically on startup. You can also click ↑ Upload Dataset in the top bar to load a different block model CSV file.'],
             ['Set cutoff grade', 'In the left sidebar, drag the WAG Mode slider. The default is 10 g/t — the official hackathon minimum. Raising it selects fewer, higher-grade stopes. Lowering it selects more stopes but at lower average grade.'],
             ['Adjust economics (optional)', 'Click "Economic Parameters" in the sidebar to expand cost inputs. The live gold price is auto-fetched from a public exchange rate API every 60 seconds.'],
             ['Run optimization', 'Click ▶ Run Optimization. The Rust engine evaluates all 370,000 candidate positions and returns the optimal stope set in under 100 ms. Results appear in the right panel.'],

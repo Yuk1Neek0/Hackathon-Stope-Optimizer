@@ -305,7 +305,7 @@ export default function App() {
           title="Upload a new block model CSV"
           style={{ fontSize: '0.75rem' }}
         >
-          ↑ Upload CSV
+          ↑ Upload Dataset
         </button>
         <button
           className="btn btn-ghost btn-sm"
@@ -337,7 +337,7 @@ export default function App() {
             {status === 'loading'    && '⏳ Loading model…'}
             {status === 'processing' && '⏳ Processing…'}
             {status === 'ready'      && `✓ ${filename ?? 'Model ready'}`}
-            {status === 'waiting'    && '↑ Upload CSV to begin'}
+            {status === 'waiting'    && '↑ Upload Dataset to begin'}
             {status === 'error'      && '✗ Server error'}
           </span>
         )}
