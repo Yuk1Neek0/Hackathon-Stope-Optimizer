@@ -1,16 +1,14 @@
 # OreVista — Underground Stope Shape Optimizer
 
-A full-stack web application for optimising underground gold mine stope shapes using 3D prefix-sum sliding windows, dynamic programming, and a Rust/Rayon parallel compute engine.
+A full-stack desktop web application for optimising underground gold mine stope shapes using 3D prefix-sum sliding windows, dynamic programming, and a Rust/Rayon parallel compute engine.
 
-Built for **Hackathon 2026**.
-
-**Live:** https://hackathon-stope-optimizer-production.up.railway.app
+Built for **Hackathon 2026** — runs fully offline on a local machine or USB drive.
 
 ---
 
 ## What It Does
 
-Given a block model CSV (XYZ grid with gold grade and density per block), OreVista finds the set of **non-overlapping fixed-size stopes** that maximises recovered gold value — while respecting minimum pillar widths, Z-level alignment, and economic cutoffs.
+Given a block model CSV (XYZ grid with gold grade and density per block), OreVista finds the set of **non-overlapping fixed-size stopes** that maximises recovered gold value — while respecting Z-level alignment and economic cutoffs.
 
 ### Hackathon Spec (Part 1 mandatory)
 | Parameter | Value |
@@ -25,69 +23,78 @@ Given a block model CSV (XYZ grid with gold grade and density per block), OreVis
 
 ## Key Features
 
-- **Rust/Rayon optimizer** — true multi-core parallelism via PyO3. 20× faster than baseline serial Python.
-- **20× speedup** — 18s (serial Python) → 88ms (Rust, XL model, 370K stopes)
-- **Two cutoff methods** — WAG grade threshold or full NSV economic filter
-- **Interactive 3D viewer** — React Three Fiber / Three.js, ore body heatmap, stope click-to-detail
-- **Performance monitor** — live Task-Manager style per-core CPU charts, Rust/Python toggle
-- **Lane's Theory cutoffs** — breakeven, incremental, and marginal grades computed live
+- **Rust/Rayon optimizer** — true multi-core parallelism via PyO3. 20× faster than baseline serial Python
+- **Interactive 3D viewer** — React Three Fiber / Three.js, ore body heatmap, stope click-to-detail, screenshot & crop
+- **Scenario comparison** — side-by-side two cutoff runs with Z-level offset control
 - **Grade–Tonnage curve** — sensitivity analysis across cutoff grades
-- **Scenario comparison** — side-by-side two cutoff runs
 - **DXF + CSV export** — CAD-ready stope outlines and full stope report
 - **Live Au spot price** — real-time gold price feeds into NSV calculations
-- **Docker deployment** — multi-stage build: Node → Rust wheel → Python runtime
+- **Fully offline / USB portable** — no internet required after setup
 
 ---
 
-## Project Structure
+## Quick Start (USB / Portable)
 
+This is the recommended way to run OreVista. No Python, Node, or Rust installation needed.
+
+### Step 1 — Run `setup.bat` (first time only)
+
+Double-click **`setup.bat`** (or right-click → **Run as Administrator** for best results).
+
+What it does:
+- Extracts the bundled Python runtime into `python-embed\`
+- Detects and fixes Python version mismatches automatically
+- Installs all Python packages from the offline wheel cache
+- Copies the Rust acceleration module (`rust_core.pyd`)
+- Registers **`orevista.local`** in your hosts file so the app opens at a friendly URL
+
+> **Admin rights** are needed only for the hosts file step. If you skip it, the app still works at `http://localhost:8000`.
+
+### Step 2 — Run `start.bat`
+
+Double-click **`start.bat`**.
+
+- Starts the FastAPI backend on port 8000
+- Opens your browser automatically at **`http://orevista.local:8000`** (or `http://localhost:8000` if the hostname wasn't registered)
+- Keep the window open while using the app — press **Ctrl+C** to stop
+
+---
+
+## Preparing a USB / New Machine Bundle (`prepare_usb.bat`)
+
+Run this **on a developer machine** (requires Python 3.11, Node.js, Rust + maturin installed) to build a self-contained bundle that can be copied to any USB drive or Windows PC.
+
+```bat
+prepare_usb.bat
 ```
-Hackathon-Stope-Optimizer/
-├── backend/
-│   ├── main.py          # FastAPI app — all REST endpoints, startup logic
-│   ├── optimizer.py     # 3D prefix-sum + 1D DP, Rust/Python dispatch
-│   ├── parser.py        # Block model CSV loader (Polars)
-│   ├── exporter.py      # DXF export (ezdxf)
-│   ├── reporter.py      # CSV stope report
-│   └── requirements.txt
-├── frontend/
-│   └── src/
-│       ├── App.jsx
-│       └── components/
-│           ├── ParameterPanel.jsx    # Sidebar: cutoff, pillar, economics
-│           ├── StopViewer3D.jsx      # Three.js / R3F 3D viewer
-│           ├── ReportTable.jsx       # Sortable stope results table
-│           ├── ScenarioCompare.jsx   # Two-scenario comparison
-│           ├── GradeTonnageCurve.jsx # Sensitivity curve
-│           ├── PerformancePanel.jsx  # CPU monitor + Rust toggle
-│           └── HelpPanel.jsx        # Built-in manual
-├── rust_core/
-│   ├── src/lib.rs        # Rust extension: precompute_rs, optimize_all_rs
-│   └── Cargo.toml
-├── data/
-│   └── generate_large_block_model.py  # Synthetic dataset generator
-├── docs/
-│   ├── technical-notes.md   # Full algorithm + optimisation documentation
-│   ├── improvement.md       # Performance journey v1→v6
-│   └── presentation.html    # 12-slide hackathon presentation
-├── Dockerfile               # Multi-stage: Node + Rust + Python
-└── railway.json             # Railway deployment config
-```
+
+What it does, step by step:
+
+| Step | Action |
+|------|--------|
+| 1 | Downloads Python 3.11.9 embeddable zip |
+| 2 | Downloads `get-pip.py` |
+| 3 | Builds the Rust wheel (`rust_core.pyd`) for cp311 via maturin |
+| 4 | Downloads all Python package wheels offline (no internet needed on target) |
+| 5 | Builds the React frontend (`npm run build`) |
+| 6 | Copies frontend dist into `backend\frontend\dist\` |
+
+Output is written to the **`_portable\`** folder. Copy the entire project directory (including `_portable\`) to a USB drive.
+
+**On the target machine:** run `setup.bat` then `start.bat`.
 
 ---
 
-## Requirements
+## Developer Setup (from source)
 
-| Tool | Version | Notes |
-|------|---------|-------|
-| Python | 3.11 | Rust wheel compiled for cp311 |
-| Node.js | 18+ | Frontend build |
-| Rust | stable | Required to build rust_core wheel |
-| maturin | 1.5+ | Rust → Python wheel compiler |
+### Requirements
 
----
-
-## Local Setup
+| Tool | Version |
+|------|---------|
+| Python | 3.11 |
+| Node.js | 18+ |
+| Rust | stable |
+| maturin | 1.5+ |
 
 ### 1. Clone
 
@@ -96,11 +103,11 @@ git clone https://github.com/Yuk1Neek0/Hackathon-Stope-Optimizer.git
 cd Hackathon-Stope-Optimizer
 ```
 
-### 2. Build the Rust wheel (required for full performance)
+### 2. Build the Rust wheel
 
 ```bash
 cd rust_core
-maturin develop --release   # compiles and installs into current Python env
+maturin develop --release
 cd ..
 ```
 
@@ -113,14 +120,15 @@ cd backend
 pip install -r requirements.txt
 ```
 
-### 4. Install frontend dependencies
+### 4. Start dev servers
 
-```bash
-cd frontend
-npm install
+Use **`dev.bat`** to start both servers at once:
+
+```bat
+dev.bat
 ```
 
-### 5. Run
+Or manually:
 
 **Terminal 1 — Backend**
 ```bash
@@ -131,23 +139,46 @@ uvicorn main:app --port 8000 --reload
 **Terminal 2 — Frontend**
 ```bash
 cd frontend
+npm install
 npm run dev
 ```
 
-Open **http://localhost:5173**.
+Open **`http://localhost:5173`** for the live-reload dev frontend.
 
 ---
 
-## Running Without a Block Model
+## Project Structure
 
-The app starts without a CSV. Upload one via **↑ Upload CSV** in the top bar, or use the preload endpoint for large files already on the server:
-
-```bash
-# List available models on server
-GET /api/available-models
-
-# Load a named file from data/
-POST /api/preload  {"filename": "Large Block Model - xlarge500.csv"}
+```
+stope-optimizer/
+├── backend/
+│   ├── main.py              # FastAPI app — REST endpoints, startup
+│   ├── optimizer.py         # 3D prefix-sum + 1D DP, Rust/Python dispatch
+│   ├── parser.py            # Block model CSV loader (Polars)
+│   ├── exporter.py          # DXF export (ezdxf)
+│   ├── reporter.py          # CSV stope report
+│   └── requirements.txt
+├── frontend/
+│   └── src/
+│       ├── App.jsx
+│       └── components/
+│           ├── ParameterPanel.jsx     # Sidebar: cutoff, economics
+│           ├── StopViewer3D.jsx       # Three.js 3D viewer + screenshot
+│           ├── ReportTable.jsx        # Metric grid + stope table
+│           ├── ScenarioCompare.jsx    # Two-scenario comparison
+│           ├── GradeTonnageCurve.jsx  # Sensitivity curve
+│           ├── PerformancePanel.jsx   # CPU monitor + Rust toggle
+│           ├── SplashScreen.jsx       # Startup loader
+│           └── HelpPanel.jsx          # Built-in manual
+├── rust_core/
+│   ├── src/lib.rs            # Rust extension: precompute_rs, optimize_all_rs
+│   └── Cargo.toml
+├── _portable/                # Built by prepare_usb.bat — copy to USB
+├── python-embed/             # Extracted by setup.bat — do not edit
+├── prepare_usb.bat           # Developer: build portable bundle
+├── setup.bat                 # End user: first-time setup
+├── start.bat                 # End user: launch app
+└── dev.bat                   # Developer: start backend + frontend dev servers
 ```
 
 ---
@@ -155,22 +186,20 @@ POST /api/preload  {"filename": "Large Block Model - xlarge500.csv"}
 ## Algorithm Overview
 
 ### Stage 0 — CSV Parse (`parser.py`, Polars)
-Reads block model, builds 3D grade and density grids. ~1.2s for 10M blocks.
+Reads block model, builds 3D grade and density grids.
 
 ### Stage 1 — Grid Precompute (`precompute_rs`, Rust)
-Three independent 3D sliding-window prefix sums (WAG, tonnes, gold, waste) via `rayon::join`. Uses f32 throughout for 2× SIMD throughput. Result cached as `.npy` binary files — subsequent loads take ~0.1s instead of ~1.6s.
+Three independent 3D sliding-window prefix sums (WAG, tonnes, gold) via `rayon::join`. Results cached as `.gridcache` binary — subsequent loads take ~0.03s.
 
 ### Stage 2 — Z-Start Search (`find_best_z_start_rs`, Rust)
-6 candidate Z offsets (0–25m) evaluated in parallel. Picks the offset that maximises total gold above cutoff.
+6 candidate Z offsets (0–25 m) evaluated in parallel. Picks the offset maximising total gold above cutoff.
 
 ### Stage 3 — DP + JSON (`optimize_all_rs`, Rust)
 For each (Z-level × Y-strip), runs the 1D DP recurrence:
 ```
-dp[i] = max(dp[i-1], value[i] + dp[i - STOPE_L - pillar])
+dp[i] = max(dp[i-1], value[i] + dp[i - STOPE_L])
 ```
-All ~22,500 strips processed in parallel by Rayon. DP + metric computation + JSON serialisation fused into one `par_iter()` pass. Custom `push_fixed`/`itoa` serialiser: 300 ns → 15 ns per float field.
-
-**Complexity:** O(N_x) per strip — truly linear in deposit length.
+All ~22,500 strips processed in parallel by Rayon. Custom `push_fixed`/`itoa` serialiser fused into the same pass.
 
 ---
 
@@ -193,10 +222,10 @@ All ~22,500 strips processed in parallel by Rayon. DP + metric computation + JSO
 |--------|------|-------------|
 | `POST` | `/api/optimize` | Run optimization, returns stopes + summary |
 | `GET` | `/api/blocks` | Ore body blocks as binary Float32 stream |
-| `GET` | `/api/blocks/bounds` | World bounds + block count (JSON) |
+| `GET` | `/api/blocks/bounds` | World bounds + block count |
 | `GET` | `/api/export/dxf` | Download stope DXF |
 | `GET` | `/api/export/csv` | Download stope CSV report |
-| `POST` | `/api/compare` | Compare two cutoff grades |
+| `POST` | `/api/compare` | Compare two cutoff scenarios |
 | `GET` | `/api/grade-tonnage` | Grade–tonnage curve data |
 | `GET` | `/api/status` | Model load status |
 | `POST` | `/api/upload` | Upload block model CSV |
@@ -207,19 +236,3 @@ All ~22,500 strips processed in parallel by Rayon. DP + metric computation + JSO
 | `GET` | `/api/performance/cpu` | Live per-core CPU usage |
 | `POST` | `/api/performance/toggle` | Switch Rust / Python mode |
 | `GET` | `/api/gold-price` | Live Au spot price proxy |
-
----
-
-## Deployment (Railway)
-
-The app is deployed via Docker on Railway. The `Dockerfile` uses a three-stage build:
-1. **Node** — builds the React SPA (`npm run build`)
-2. **Rust** — compiles the `rust_core` wheel (`maturin build --release`)
-3. **Python** — installs all dependencies + wheel, copies built frontend, runs FastAPI
-
-```bash
-# Railway auto-deploys on git push to main
-git push origin main
-```
-
-Config: `railway.json` — Dockerfile builder, healthcheck at `/api/status`.

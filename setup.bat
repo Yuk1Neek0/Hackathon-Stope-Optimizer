@@ -108,8 +108,28 @@ if exist "%BACKEND%\frontend\dist\index.html" (
 )
 
 echo.
+echo [6/6] Registering orevista.local hostname...
+set "HOSTS_FILE=C:\Windows\System32\drivers\etc\hosts"
+set "HOSTS_ENTRY=127.0.0.1 orevista.local"
+findstr /C:"orevista.local" "%HOSTS_FILE%" >nul 2>&1
+if not errorlevel 1 (
+    echo orevista.local already registered.
+) else (
+    net session >nul 2>&1
+    if errorlevel 1 (
+        echo WARNING: Not running as Administrator.
+        echo To use http://orevista.local:8000, run setup.bat as Administrator.
+        echo Alternatively, the app will still work at http://localhost:8000.
+    ) else (
+        echo %HOSTS_ENTRY% >> "%HOSTS_FILE%"
+        echo orevista.local registered successfully.
+    )
+)
+
+echo.
 echo ============================================================
 echo   Setup complete! Run start.bat to launch OreVista.
+echo   App will open at: http://orevista.local:8000
 echo ============================================================
 echo.
 pause

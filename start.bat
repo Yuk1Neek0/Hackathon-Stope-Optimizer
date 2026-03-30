@@ -10,7 +10,13 @@ set ROOT=%~dp0
 set PYTHON=%ROOT%python-embed\python.exe
 set BACKEND=%ROOT%backend
 set PORT=8000
-set URL=http://localhost:%PORT%
+set HOSTS_FILE=C:\Windows\System32\drivers\etc\hosts
+findstr /C:"orevista.local" "%HOSTS_FILE%" >nul 2>&1
+if not errorlevel 1 (
+    set URL=http://orevista.local:%PORT%
+) else (
+    set URL=http://localhost:%PORT%
+)
 
 if not exist "%PYTHON%" (
     echo ERROR: Python runtime not found.
