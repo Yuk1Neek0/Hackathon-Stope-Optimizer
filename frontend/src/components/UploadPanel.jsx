@@ -97,15 +97,11 @@ export default function UploadPanel({ onUploaded }) {
   const handlePreload = async (filename) => {
     setLoading(filename)
     let fakeP = 0
-    const tick = setInterval(() => {
-      fakeP = Math.min(fakeP + Math.random() * 8, 90)
-      setLoading(f => f)  // trigger re-render
-      fakeP = Math.round(fakeP)
-    }, 300)
-    // store fake progress separately
-    setQueue(q => [...q, { id: ++idRef.current, name: filename, file: null, status: 'processing', progress: 0, error: null, _preload: true }])
-    const itemId = idRef.current
-    queueRef.current.push({ id: itemId, name: filename, file: null, status: 'processing', progress: 0, error: null, _preload: true })
+    // Increment synchronously so itemId matches the queued item's id
+    const itemId = ++idRef.current
+    const newItem = { id: itemId, name: filename, file: null, status: 'processing', progress: 0, error: null, _preload: true }
+    queueRef.current.push(newItem)
+    setQueue(q => [...q, newItem])
 
     const fakeTick = setInterval(() => {
       fakeP = Math.min(fakeP + Math.random() * 8, 90)
@@ -129,7 +125,6 @@ export default function UploadPanel({ onUploaded }) {
       clearInterval(fakeTick)
       updateItem(itemId, { status: 'error', error: e.message })
     } finally {
-      clearInterval(tick)
       setLoading(null)
     }
   }

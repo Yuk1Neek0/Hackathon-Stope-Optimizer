@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 
 echo ============================================================
-echo   OreVista -- Developer Environment Check
+echo   OreVista -- Environment Check
 echo ============================================================
 echo.
 
@@ -30,152 +30,78 @@ goto :main
 :main
 
 rem =============================================================
-echo [1/7] Python
+echo [1/5] Portable Bundle
 echo ------------------------------------------------------------
-where python >nul 2>&1
-if errorlevel 1 (
-  call :fail "Python not found in PATH -- install from https://python.org/downloads"
-  goto :python_done
-)
-for /f "tokens=2" %%V in ('python --version 2^>^&1') do set PYVER=%%V
-echo         Found: Python !PYVER!
-for /f "tokens=1,2 delims=." %%A in ("!PYVER!") do ( set PYMAJ=%%A & set PYMIN=%%B )
-if not "!PYMAJ!"=="3" (
-  call :fail "Python !PYVER! is not Python 3"
-  goto :python_done
-)
-if !PYMIN! LSS 11 (
-  call :fail "Python !PYVER! too old -- need 3.11+. The Rust wheel requires Python 3.11."
-  goto :python_done
-)
-if !PYMIN! GTR 13 (
-  call :warn "Python !PYVER! -- untested above 3.13, may work"
+if exist "_portable" (
+  call :ok "_portable folder found"
 ) else (
-  call :ok "Python !PYVER! (supported: 3.11 - 3.13)"
+  call :fail "_portable folder missing -- download _portable.zip from GitHub Releases and unzip here"
 )
-where py >nul 2>&1
-if not errorlevel 1 (
-  py -3.11 --version >nul 2>&1
-  if not errorlevel 1 (
-    call :ok "Python 3.11 available via py launcher (needed for cp311 wheel)"
-  ) else (
-    call :warn "Python 3.11 not found via 'py -3.11' -- prepare_usb.bat needs it"
-  )
+set PY_ZIP_FOUND=0
+for %%F in ("_portable\python-*-embed-amd64.zip") do set PY_ZIP_FOUND=1
+if "!PY_ZIP_FOUND!"=="1" (
+  call :ok "Python embeddable zip found in _portable"
+) else (
+  call :fail "Python embeddable zip missing in _portable -- re-download _portable.zip"
 )
-:python_done
+if exist "_portable\rust_core.pyd" (
+  call :ok "rust_core.pyd found in _portable (Rust acceleration ready)"
+) else (
+  call :warn "rust_core.pyd missing -- optimizer will use slower Python fallback (~18s vs ~88ms)"
+)
+if exist "_portable\wheels" (
+  call :ok "_portable\wheels folder found (offline Python packages)"
+) else (
+  call :fail "_portable\wheels missing -- re-download _portable.zip"
+)
 echo.
 
 rem =============================================================
-echo [2/7] Python Packages (backend)
+echo [2/5] Python Runtime (installed by setup.bat)
 echo ------------------------------------------------------------
-for %%P in (fastapi uvicorn polars numpy orjson ezdxf httpx psutil aiofiles) do (
-  python -c "import %%P" >nul 2>&1
+if exist "python-embed\python.exe" (
+  for /f "tokens=2" %%V in ('"python-embed\python.exe" --version 2^>^&1') do set PYVER=%%V
+  call :ok "python-embed\python.exe found (Python !PYVER!)"
+) else (
+  call :warn "python-embed not set up yet -- run setup.bat first"
+)
+if exist "python-embed\Scripts\pip.exe" (
+  call :ok "pip installed in python-embed"
+) else (
+  call :warn "pip not found -- run setup.bat to install"
+)
+echo.
+
+rem =============================================================
+echo [3/5] Python Packages (installed by setup.bat)
+echo ------------------------------------------------------------
+if exist "python-embed\python.exe" (
+  for %%P in (fastapi uvicorn polars numpy orjson ezdxf httpx psutil aiofiles) do (
+    "python-embed\python.exe" -c "import %%P" >nul 2>&1
+    if errorlevel 1 (
+      call :fail "%%P not installed -- run setup.bat"
+    ) else (
+      call :ok "%%P"
+    )
+  )
+  "python-embed\python.exe" -c "import rust_core" >nul 2>&1
   if errorlevel 1 (
-    call :fail "%%P not installed  ^(run: pip install -r backend\requirements.txt^)"
+    call :warn "rust_core not loaded -- optimizer will use Python fallback (~18s vs ~88ms)"
   ) else (
-    call :ok "%%P"
+    call :ok "rust_core (Rust acceleration active)"
   )
+) else (
+  call :warn "Skipping package check -- run setup.bat first"
 )
 echo.
 
 rem =============================================================
-echo [3/7] Rust Core Module
+echo [4/5] Frontend and Data
 echo ------------------------------------------------------------
-python -c "import rust_core" >nul 2>&1
-if errorlevel 1 (
-  call :warn "rust_core not importable -- optimizer will fall back to Python (~18s vs ~88ms)"
-  echo         To build: cd rust_core ^& maturin develop --release
+if exist "backend\frontend\dist\index.html" (
+  call :ok "backend\frontend\dist built (app UI ready)"
 ) else (
-  call :ok "rust_core importable (Rust acceleration active)"
-)
-set PYD_FOUND=0
-if exist "rust_core\target\wheels\" (
-  for %%F in ("rust_core\target\wheels\*.whl") do set PYD_FOUND=1
-)
-if exist "backend\rust_core-*.whl" set PYD_FOUND=1
-if "!PYD_FOUND!"=="1" (
-  call :ok "Rust wheel (.whl) found for USB bundling"
-) else (
-  call :warn "No Rust wheel in rust_core\target\wheels\ -- run prepare_usb.bat to build"
-)
-echo.
-
-rem =============================================================
-echo [4/7] Node.js and npm
-echo ------------------------------------------------------------
-where node >nul 2>&1
-if errorlevel 1 (
-  call :fail "Node.js not found -- install LTS from https://nodejs.org"
-) else (
-  for /f %%V in ('node --version 2^>^&1') do set NODEVER=%%V
-  echo         Found: Node.js !NODEVER!
-  set NODEMAJ=!NODEVER:~1!
-  for /f "tokens=1 delims=." %%M in ("!NODEMAJ!") do set NODEMAJ=%%M
-  if !NODEMAJ! GEQ 18 (
-    call :ok "Node.js !NODEVER! (need 18+)"
-  ) else (
-    call :fail "Node.js !NODEVER! too old -- need v18 or higher"
-  )
-)
-where npm >nul 2>&1
-if errorlevel 1 (
-  call :fail "npm not found (should come with Node.js)"
-) else (
-  for /f %%V in ('npm --version 2^>^&1') do call :ok "npm %%V"
-)
-if exist "frontend\node_modules" (
-  call :ok "frontend\node_modules present"
-) else (
-  call :warn "frontend\node_modules missing -- run: cd frontend && npm install"
-)
-echo.
-
-rem =============================================================
-echo [5/7] Rust and Cargo
-echo ------------------------------------------------------------
-where rustc >nul 2>&1
-if errorlevel 1 (
-  call :fail "rustc not found -- install Rust from https://rustup.rs"
-) else (
-  for /f "tokens=2" %%V in ('rustc --version 2^>^&1') do set RUSTVER=%%V
-  call :ok "rustc !RUSTVER!"
-)
-where cargo >nul 2>&1
-if errorlevel 1 (
-  call :fail "cargo not found (should come with Rust)"
-) else (
-  for /f "tokens=2" %%V in ('cargo --version 2^>^&1') do call :ok "cargo %%V"
-)
-where maturin >nul 2>&1
-if errorlevel 1 (
-  call :warn "maturin not found -- needed to build Rust wheel (pip install maturin)"
-) else (
-  for /f "tokens=2" %%V in ('maturin --version 2^>^&1') do call :ok "maturin %%V"
-)
-echo.
-
-rem =============================================================
-echo [6/7] Project Files
-echo ------------------------------------------------------------
-set FILES_OK=1
-for %%F in (
-  "backend\main.py"
-  "backend\optimizer.py"
-  "backend\requirements.txt"
-  "frontend\package.json"
-  "frontend\src\App.jsx"
-  "rust_core\Cargo.toml"
-  "rust_core\src\lib.rs"
-  "scripts\dev.bat"
-  "start.bat"
-  "setup.bat"
-  "prepare_usb.bat"
-) do (
-  if exist %%F (
-    call :ok %%F
-  ) else (
-    call :fail %%F " missing"
-  )
+  call :fail "Frontend dist missing -- run setup.bat to copy it"
 )
 set DATA_FOUND=0
 for %%F in ("data\*.csv") do set DATA_FOUND=1
@@ -183,17 +109,12 @@ for %%F in ("backend\data\*.csv") do set DATA_FOUND=1
 if "!DATA_FOUND!"=="1" (
   call :ok "Block model CSV found"
 ) else (
-  call :warn "No block model CSV found -- place Hackathon 2026 CSV in data\ or backend\data\"
-)
-if exist "backend\frontend\dist\index.html" (
-  call :ok "backend\frontend\dist built (start.bat ready)"
-) else (
-  call :warn "backend\frontend\dist missing -- run: cd frontend && npm run build"
+  call :warn "No block model CSV -- upload one via the app after starting"
 )
 echo.
 
 rem =============================================================
-echo [7/7] Network / Ports
+echo [5/5] Network / Ports
 echo ------------------------------------------------------------
 netstat -ano 2>nul | findstr ":8000 " | findstr "LISTENING" >nul 2>&1
 if not errorlevel 1 (
@@ -201,17 +122,11 @@ if not errorlevel 1 (
 ) else (
   call :ok "Port 8000 free"
 )
-netstat -ano 2>nul | findstr ":5173 " | findstr "LISTENING" >nul 2>&1
-if not errorlevel 1 (
-  call :warn "Port 5173 already in use -- stop dev server before running dev.bat"
-) else (
-  call :ok "Port 5173 free"
-)
 findstr /C:"orevista.local" "C:\Windows\System32\drivers\etc\hosts" >nul 2>&1
 if not errorlevel 1 (
-  call :ok "orevista.local registered (http://orevista.local:8000)"
+  call :ok "orevista.local registered -- app opens at http://orevista.local:8000"
 ) else (
-  call :warn "orevista.local not in hosts file -- app uses http://localhost:8000"
+  call :warn "orevista.local not registered -- app will open at http://localhost:8000"
   echo         To register: run setup.bat as Administrator
 )
 echo.
@@ -222,15 +137,15 @@ echo   RESULTS:   Passed: !PASS!   Warnings: !WARN!   Failed: !FAIL!
 echo ============================================================
 if !FAIL! GTR 0 (
   echo.
-  echo   [!!] Fix the FAIL items above before running the app.
+  echo   [!!] Fix the FAIL items above, then re-run setup.bat.
   echo        See README.md for setup instructions.
 ) else if !WARN! GTR 0 (
   echo.
-  echo   Environment is functional. Review warnings above.
+  echo   Ready to run. Review warnings above if something seems wrong.
+  echo   Run start.bat to launch OreVista.
 ) else (
   echo.
-  echo   All checks passed. You're good to go!
-  echo   Run dev.bat  ^(development mode^) or start.bat ^(production^)
+  echo   All checks passed -- run start.bat to launch OreVista.
 )
 echo.
 pause
