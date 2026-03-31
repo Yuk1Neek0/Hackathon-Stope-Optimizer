@@ -23,7 +23,7 @@ const _mat = new THREE.Matrix4()
 const _col = new THREE.Color()
 
 // ── Instanced stope boxes ─────────────────────────────────────────────────────
-function StopeMesh({ stopes, center, gradeRange, onHover, onSelect }) {
+function StopeMesh({ stopes, center, gradeRange, onHover, onSelect, opacity = 0.85 }) {
   const meshRef = useRef()
 
   useEffect(() => {
@@ -70,7 +70,7 @@ function StopeMesh({ stopes, center, gradeRange, onHover, onSelect }) {
       }}
     >
       <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial transparent opacity={0.85} />
+      <meshStandardMaterial transparent opacity={opacity} />
     </instancedMesh>
   )
 }
@@ -228,6 +228,7 @@ function CameraCapture({ cameraRef }) {
 // ── Main component ────────────────────────────────────────────────────────────
 export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) {
   const [showStopes,   setShowStopes]   = useState(true)
+  const [stopeOpacity, setStopeOpacity] = useState(0.85)
   const [showBlocks,   setShowBlocks]   = useState(false)
   const [blockData,    setBlockData]    = useState(null)
   const [blockLoading, setBlockLoading] = useState(false)
@@ -403,16 +404,31 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
       }}>
         {/* Stopes toggle */}
         {stopes?.length > 0 && (
-          <button
-            className="view-btn"
-            title={showStopes ? 'Hide optimized stopes' : 'Show optimized stopes'}
-            onClick={() => setShowStopes(v => !v)} style={{
-            background: showStopes ? '#f59e0b22' : 'transparent',
-            border: `1px solid ${showStopes ? '#f59e0b' : '#374151'}`,
-            borderRadius: 5, color: showStopes ? '#f59e0b' : '#6b7280',
-            fontSize: '0.7rem', fontWeight: showStopes ? 700 : 400,
-            padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter',
-          }}>Stopes</button>
+          <>
+            <button
+              className="view-btn"
+              title={showStopes ? 'Hide optimized stopes' : 'Show optimized stopes'}
+              onClick={() => setShowStopes(v => !v)} style={{
+              background: showStopes ? '#f59e0b22' : 'transparent',
+              border: `1px solid ${showStopes ? '#f59e0b' : '#374151'}`,
+              borderRadius: 5, color: showStopes ? '#f59e0b' : '#6b7280',
+              fontSize: '0.7rem', fontWeight: showStopes ? 700 : 400,
+              padding: '3px 9px', cursor: 'pointer', fontFamily: 'Inter',
+            }}>Stopes</button>
+            {showStopes && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.72rem', color: '#9ca3af' }}
+                title="Adjust stope box opacity">
+                <input
+                  type="range" min={0.05} max={1} step={0.05} value={stopeOpacity}
+                  onChange={e => setStopeOpacity(parseFloat(e.target.value))}
+                  style={{ width: 60, accentColor: '#f59e0b', cursor: 'pointer' }}
+                />
+                <span style={{ color: '#f59e0b', fontFamily: 'JetBrains Mono', minWidth: 26, textAlign: 'right' }}>
+                  {Math.round(stopeOpacity * 100)}%
+                </span>
+              </label>
+            )}
+          </>
         )}
 
         {/* Ore Body toggle */}
@@ -694,6 +710,7 @@ export default function StopViewer3D({ stopes, refStopes = [], onDownloadDxf }) 
             gradeRange={gradeRange}
             onHover={setHovered}
             onSelect={setSelected}
+            opacity={stopeOpacity}
           />
         )}
 

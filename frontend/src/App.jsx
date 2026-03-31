@@ -343,28 +343,26 @@ export default function App() {
         )}
       </header>
 
-      {/* Upload overlay */}
-      {showUpload && (
+      {/* Upload overlay — always mounted so queue state survives close/reopen */}
+      <div style={{
+        position: 'fixed', inset: 0, zIndex: 1000,
+        background: 'rgba(0,0,0,0.6)',
+        display: showUpload ? 'flex' : 'none', alignItems: 'center', justifyContent: 'center',
+      }}
+        onClick={e => { if (e.target === e.currentTarget) setShowUpload(false) }}
+      >
         <div style={{
-          position: 'fixed', inset: 0, zIndex: 1000,
-          background: 'rgba(0,0,0,0.6)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}
-          onClick={e => { if (e.target === e.currentTarget) setShowUpload(false) }}
-        >
-          <div style={{
-            background: 'var(--surface)', border: '1px solid var(--border)',
-            borderRadius: 'var(--radius)', minWidth: 480, maxWidth: 560,
-            boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
-              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>Upload Block Model</span>
-              <button onClick={() => setShowUpload(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.1rem' }}>✕</button>
-            </div>
-            <UploadPanel onUploaded={handleUploaded} />
+          background: 'var(--surface)', border: '1px solid var(--border)',
+          borderRadius: 'var(--radius)', minWidth: 480, maxWidth: 560,
+          boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
+            <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>Upload Block Model</span>
+            <button onClick={() => setShowUpload(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.1rem' }}>✕</button>
           </div>
+          <UploadPanel onUploaded={handleUploaded} />
         </div>
-      )}
+      </div>
 
       {/* DXF Upload overlay */}
       {showDxfUpload && (
