@@ -99,11 +99,16 @@ if exist "%PORTABLE%\rust_core.pyd" (
 )
 
 echo.
-echo [5/5] Checking frontend...
+echo [5/6] Setting up frontend...
 if exist "%BACKEND%\frontend\dist\index.html" (
-    echo Frontend is ready.
+    echo Frontend already in place.
+) else if exist "%ROOT%frontend\dist\index.html" (
+    echo Copying frontend dist to backend...
+    if not exist "%BACKEND%\frontend\dist" mkdir "%BACKEND%\frontend\dist"
+    xcopy /E /I /Y "%ROOT%frontend\dist" "%BACKEND%\frontend\dist" >nul
+    echo Frontend ready.
 ) else (
-    echo WARNING: Frontend dist not found at backend\frontend\dist\.
+    echo WARNING: Frontend dist not found. The app UI will not load.
     echo Run prepare_usb.bat on a developer machine to build the frontend.
 )
 

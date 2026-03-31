@@ -166,7 +166,7 @@ for %%F in (
   "frontend\src\App.jsx"
   "rust_core\Cargo.toml"
   "rust_core\src\lib.rs"
-  "dev.bat"
+  "scripts\dev.bat"
   "start.bat"
   "setup.bat"
   "prepare_usb.bat"
