@@ -33,6 +33,17 @@ Given a block model CSV (XYZ grid with gold grade and density per block), OreVis
 
 ---
 
+## Quick Start (Download from GitHub)
+
+The easiest way — no USB, no build tools needed.
+
+1. Clone or download this repo
+2. Go to the [Releases page](https://github.com/Yuk1Neek0/Hackathon-Stope-Optimizer/releases/tag/v1.0) and download **`_portable.zip`**
+3. Unzip `_portable.zip` into the project root — you should have a `_portable\` folder next to `setup.bat`
+4. Run `setup.bat` then `start.bat`
+
+---
+
 ## Quick Start (USB / Portable)
 
 This is the recommended way to run OreVista. No Python, Node, or Rust installation needed.
@@ -185,12 +196,23 @@ stope-optimizer/
 ├── rust_core/
 │   ├── src/lib.rs            # Rust extension: precompute_rs, optimize_all_rs
 │   └── Cargo.toml
-├── _portable/                # Built by prepare_usb.bat — copy to USB
-├── python-embed/             # Extracted by setup.bat — do not edit
+├── scripts/                  # Developer utilities
+│   ├── build_rust.bat        # Rebuild rust_core wheel only
+│   ├── dev.bat               # Start backend + frontend dev servers
+│   ├── extract_pyd_helper.py # Extracts .pyd from built wheel
+│   ├── prepare_usb_gen.py    # Generator for prepare_usb.bat
+│   └── setup_gen.py          # Generator for setup.bat
+├── docs/                     # Documentation
+│   ├── CHANGES.md
+│   ├── presentation.html
+│   └── technical-notes.md
+├── data/
+│   └── Hackathon 2026 - Block Model.csv
+├── _portable/                # Built by prepare_usb.bat (or download from Releases)
 ├── prepare_usb.bat           # Developer: build portable bundle
 ├── setup.bat                 # End user: first-time setup
 ├── start.bat                 # End user: launch app
-└── dev.bat                   # Developer: start backend + frontend dev servers
+└── env_check.bat             # Developer: verify environment is correctly set up
 ```
 
 ---
