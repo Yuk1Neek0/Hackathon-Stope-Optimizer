@@ -4,6 +4,8 @@ A full-stack desktop web application for optimising underground gold mine stope 
 
 Built for **Hackathon 2026** — runs fully offline on a local machine or USB drive.
 
+> **Technical Support:** sikai.han@cambriancollege.ca
+
 ---
 
 ## What It Does
