@@ -35,39 +35,35 @@ Given a block model CSV (XYZ grid with gold grade and density per block), OreVis
 
 ## Distribution Workflow
 
+The developer maintains the codebase and the portable bundle, and distributes them directly to clients. Clients do not need access to any repository or external service.
+
 ```
-Developer machine                      Client machine (any Windows PC or USB)
-─────────────────                      ──────────────────────────────────────
-1. Run prepare_usb.bat             →   (generates _portable\ bundle)
-2. Upload _portable.zip            →   GitHub Releases  ←─── clients download
-   to GitHub Releases                                         then unzip
+Developer                              Client
+─────────────────────────────          ──────────────────────────────────────
+1. Run prepare_usb.bat
+   → builds _portable\ bundle
+2. Packages project folder        →   Receives project folder
+   (code + _portable\) and             (via USB, file transfer, etc.)
+   distributes to clients
                                        3. Run setup.bat   (first time only)
                                        4. Run start.bat   (every time)
+                                       5. Optional: copy folder to USB
+                                          for use on other machines
 ```
 
-- **Developers** rebuild `_portable.zip` whenever the Rust core or Python dependencies change, and publish a new release to GitHub.
-- **Clients** download the latest `_portable.zip` from the [Releases page](https://github.com/Yuk1Neek0/Hackathon-Stope-Optimizer/releases), unzip it, and run `setup.bat` + `start.bat` — no build tools, no internet required after that.
-- **USB distribution** — clients can also copy the entire project folder (with `_portable\`) onto a USB drive and run it on any Windows machine with no internet at all.
+- **Developer** keeps the source code and `_portable\` bundle up to date. Whenever the Rust core or Python dependencies change, `prepare_usb.bat` is re-run to rebuild the bundle. The updated project folder is then redistributed to clients.
+- **Clients** receive the complete project folder directly from the developer. No internet connection, no build tools, and no technical knowledge is required — just run `setup.bat` once, then `start.bat` every time.
+- **USB portability** — once set up, clients can copy the entire project folder onto a USB drive and run it on any other Windows machine the same way. The bundle is fully self-contained.
 
 ---
 
 ## Client Setup
 
-No Python, Node.js, or Rust installation needed.
+No Python, Node.js, or Rust installation needed. No internet required.
 
-### Step 1 — Get the portable bundle
+### Step 1 — Get the project folder
 
-**Option A — Download from GitHub (requires internet once):**
-```
-1. Download _portable.zip from the Releases page
-2. Unzip it into a folder named _portable\ in the project root
-   Result: _portable\wheels\, _portable\rust_core.pyd, etc.
-```
-
-**Option B — From USB (fully offline):**
-```
-Copy the entire project folder from USB — _portable\ is already included.
-```
+Receive the project folder from the developer (via USB, file transfer, or any other means). It should already contain a `_portable\` folder alongside `setup.bat` and `start.bat`.
 
 ### Step 2 — Run `setup.bat` (first time only)
 
