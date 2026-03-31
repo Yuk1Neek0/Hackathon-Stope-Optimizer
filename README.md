@@ -33,22 +33,43 @@ Given a block model CSV (XYZ grid with gold grade and density per block), OreVis
 
 ---
 
-## Quick Start (Download from GitHub)
+## Distribution Workflow
 
-The easiest way — no USB, no build tools needed.
+```
+Developer machine                      Client machine (any Windows PC or USB)
+─────────────────                      ──────────────────────────────────────
+1. Run prepare_usb.bat             →   (generates _portable\ bundle)
+2. Upload _portable.zip            →   GitHub Releases  ←─── clients download
+   to GitHub Releases                                         then unzip
+                                       3. Run setup.bat   (first time only)
+                                       4. Run start.bat   (every time)
+```
 
-1. Clone or download this repo
-2. Go to the [Releases page](https://github.com/Yuk1Neek0/Hackathon-Stope-Optimizer/releases/tag/v1.0) and download **`_portable.zip`**
-3. Unzip `_portable.zip` into a folder named **`_portable`** in the project root — the result should be `_portable\wheels\`, `_portable\rust_core.pyd`, etc. next to `setup.bat`
-4. Run `setup.bat` then `start.bat`
+- **Developers** rebuild `_portable.zip` whenever the Rust core or Python dependencies change, and publish a new release to GitHub.
+- **Clients** download the latest `_portable.zip` from the [Releases page](https://github.com/Yuk1Neek0/Hackathon-Stope-Optimizer/releases), unzip it, and run `setup.bat` + `start.bat` — no build tools, no internet required after that.
+- **USB distribution** — clients can also copy the entire project folder (with `_portable\`) onto a USB drive and run it on any Windows machine with no internet at all.
 
 ---
 
-## Quick Start (USB / Portable)
+## Client Setup
 
-This is the recommended way to run OreVista. No Python, Node, or Rust installation needed.
+No Python, Node.js, or Rust installation needed.
 
-### Step 1 — Run `setup.bat` (first time only)
+### Step 1 — Get the portable bundle
+
+**Option A — Download from GitHub (requires internet once):**
+```
+1. Download _portable.zip from the Releases page
+2. Unzip it into a folder named _portable\ in the project root
+   Result: _portable\wheels\, _portable\rust_core.pyd, etc.
+```
+
+**Option B — From USB (fully offline):**
+```
+Copy the entire project folder from USB — _portable\ is already included.
+```
+
+### Step 2 — Run `setup.bat` (first time only)
 
 Double-click **`setup.bat`** (or right-click → **Run as Administrator** for best results).
 
@@ -61,7 +82,7 @@ What it does:
 
 > **Admin rights** are needed only for the hosts file step. If you skip it, the app still works at `http://localhost:8000`.
 
-### Step 2 — Run `start.bat`
+### Step 3 — Run `start.bat`
 
 Double-click **`start.bat`**.
 
