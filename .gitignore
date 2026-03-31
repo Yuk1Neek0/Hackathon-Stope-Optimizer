@@ -41,4 +41,4 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
-.claude/settings.json
+.claude/
