@@ -1,6 +1,21 @@
 @echo off
 setlocal enabledelayedexpansion
 
+rem ============================================================
+rem   prepare_usb.bat — DEVELOPER MACHINE ONLY
+rem
+rem   Prerequisites (must be installed before running):
+rem     1. Rust + Cargo   — winget install Rustlang.Rustup
+rem     2. Maturin        — pip install maturin
+rem     3. Node.js LTS    — winget install OpenJS.NodeJS.LTS
+rem
+rem   Internet connection required (downloads Python embed,
+rem   get-pip.py, and all Python wheels automatically).
+rem
+rem   Output goes to _portable\  — copy entire project to USB.
+rem   On target machine: run setup.bat then start.bat
+rem ============================================================
+
 echo ============================================================
 echo   OreVista - Prepare USB
 echo ============================================================

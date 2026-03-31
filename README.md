@@ -62,7 +62,19 @@ Double-click **`start.bat`**.
 
 ## Preparing a USB / New Machine Bundle (`prepare_usb.bat`)
 
-Run this **on a developer machine** (requires Python 3.11, Node.js, Rust + maturin installed) to build a self-contained bundle that can be copied to any USB drive or Windows PC.
+Run this **on your developer machine** to build a self-contained bundle that can be copied to any USB drive or Windows PC.
+
+### Developer machine prerequisites
+
+Before running `prepare_usb.bat`, install these three tools:
+
+| Tool | Why needed | Install |
+|------|-----------|---------|
+| **Rust + Cargo** | Compiles the `rust_core` extension | `winget install Rustlang.Rustup` then restart terminal |
+| **Maturin** | Builds the Rust → Python `.pyd` wheel | `pip install maturin` |
+| **Node.js LTS** | Builds the React frontend | `winget install OpenJS.NodeJS.LTS` |
+
+> Everything else (Python 3.11 embeddable, get-pip.py, all Python wheels) is downloaded automatically by the script. An internet connection is required when running `prepare_usb.bat`, but **not** on the target machine.
 
 ```bat
 prepare_usb.bat
