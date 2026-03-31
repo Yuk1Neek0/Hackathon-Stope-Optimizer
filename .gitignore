@@ -21,6 +21,7 @@ backend/frontend/
 data/*.csv
 data/*.gridcache/
 data/**/*.npy
+data/*.py
 
 # Reference DXF files (third-party, not for repo)
 data/dxf/
