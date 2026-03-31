@@ -328,9 +328,9 @@ async def upload_block_model(file: UploadFile = File(...)):
     try:
         data = await file.read()
 
-        # Save to data/ so precompute_cached can use the .gridcache binary cache
+        # Save to root data/ — same directory that /api/preload and /api/available-models use
         _here = os.path.dirname(__file__)
-        data_dir = os.path.join(_here, "data")
+        data_dir = os.path.join(_here, "..", "data")
         os.makedirs(data_dir, exist_ok=True)
         saved_path = os.path.join(data_dir, file.filename)
         with open(saved_path, "wb") as fh:
