@@ -80,7 +80,7 @@ pushd "%RUST_CORE%"
 if errorlevel 1 ( echo ERROR: maturin build failed. & popd & pause & exit /b 1 )
 popd
 echo Extracting .pyd from wheel...
-python "%~dp0extract_pyd_helper.py" "%RUST_CORE%\target\wheels" "%PYD_DEST%"
+python "%~dp0scripts\extract_pyd_helper.py" "%RUST_CORE%\target\wheels" "%PYD_DEST%"
 if errorlevel 1 ( echo ERROR: Could not extract .pyd. & pause & exit /b 1 )
 echo rust_core.pyd bundled.
 echo Copying Visual C++ runtime DLLs...
