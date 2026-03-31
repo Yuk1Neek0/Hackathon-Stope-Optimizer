@@ -39,7 +39,7 @@ The easiest way — no USB, no build tools needed.
 
 1. Clone or download this repo
 2. Go to the [Releases page](https://github.com/Yuk1Neek0/Hackathon-Stope-Optimizer/releases/tag/v1.0) and download **`_portable.zip`**
-3. Unzip `_portable.zip` into the project root — you should have a `_portable\` folder next to `setup.bat`
+3. Unzip `_portable.zip` into a folder named **`_portable`** in the project root — the result should be `_portable\wheels\`, `_portable\rust_core.pyd`, etc. next to `setup.bat`
 4. Run `setup.bat` then `start.bat`
 
 ---
